@@ -234,6 +234,8 @@ def _parse_seen_date(raw_date: str | None, *, now_utc: datetime) -> tuple[str | 
 def _classify_relevance(symbol: str, title: str, summary: str = "") -> str:
     """Classify whether headline directly mentions the symbol or mapped company."""
     haystack = f"{title} {summary}".lower()
+    if symbol.endswith((".NS",".BO")) and INDIA_NAMES.get(symbol.split(".")[0],"~missing~").lower() in haystack:
+        return "direct"
     base = symbol.split(".", 1)[0].lower()
     full_sym = symbol.lower()
 
@@ -340,6 +342,111 @@ class UnconfiguredNewsFetcher:
             "per 5 seconds rate-limit notice rather than verified JSON results (live access "
             "unverified). Opt-in evaluation (NEWS_PROVIDER=gdelt) enforces a 5s cooldown and cache.",
         )
+
+
+INDIA_RSS = "https://news.google.com/rss/search"
+INDIA_NAMES = {"MCX":"Multi Commodity Exchange","TCS":"Tata Consultancy Services",
+               "INFY":"Infosys","RELIANCE":"Reliance Industries","HDFCBANK":"HDFC Bank",
+               "HINDCOPPER":"Hindustan Copper","SBIN":"State Bank of India",
+               "ICICIBANK":"ICICI Bank","BHARTIARTL":"Bharti Airtel","M&M":"Mahindra & Mahindra",
+               "LT":"Larsen & Toubro","ITC":"ITC Limited","TATASTEEL":"Tata Steel"}
+
+
+def indian_articles(symbol):
+    from xml.etree import ElementTree
+    base = symbol.split(".")[0]
+    name = INDIA_NAMES.get(base,base)
+    terms = f'"{name}" shares OR "{base}" stock when:7d'
+    with requests.get(INDIA_RSS,params=dict(q=terms,hl="en-IN",gl="IN",ceid="IN:en"),
+                      timeout=(2,4),stream=True,allow_redirects=False) as r:
+        r.raise_for_status()
+        raw = r.raw.read(MAX_NEWS_BYTES+1,decode_content=True)
+    if len(raw)>MAX_NEWS_BYTES or b"<!ENTITY" in raw.upper():
+        return []
+    now = datetime.now(timezone.utc)
+    rows = {}
+    for item in ElementTree.fromstring(raw).findall(".//item"):
+        publisher = sanitize_untrusted_text(item.findtext("source"))
+        title = sanitize_untrusted_text(item.findtext("title")).removesuffix(" - "+publisher)
+        link = sanitize_external_url(item.findtext("link"))
+        day = item.findtext("pubDate")
+        date,age = _parse_seen_date(day,now_utc=now)
+        if not date or age>7 or not link or not link.startswith("https://news.google.com/"):
+            continue
+        if not re.search(r"(?<!\w)(?:"+re.escape(name)+"|"+re.escape(base)+r")(?!\w)",title,re.I):
+            continue
+        if re.search(r"stock price & chart|market cap |quote and history|share price today live",title,re.I):
+            continue
+        if base=="MCX" and not re.search(r"multi commodity exchange|MCX (shares?|stock|results?|earnings|launch|revives|board|profit|dividend)|shares? of MCX|MCX Ltd",title,re.I):
+            continue
+        if len(base)<=2 and name.lower() not in title.lower():
+            continue
+        key=re.sub(r"\W+","",title.casefold())
+        rows[key]=(date,dict(title=title,domain=publisher,url=link,seendate=day))
+    return [entry for _,entry in sorted(rows.values(),key=lambda row:row[0],reverse=True)[:12]]
+
+
+class EquityHeadlines:
+    """Yahoo Finance ticker feed, then company search for sparse feeds."""
+    citation = "Yahoo Finance · Publisher links open the original coverage."
+
+    def fetch_news_payload(self, symbol):
+        if symbol.endswith((".NS",".BO")):
+            try:
+                articles = indian_articles(symbol)
+                if articles:
+                    return INDIA_RSS, json.dumps({"articles":articles}).encode()
+            except Exception:
+                pass  # Preserve the symbol-specific Yahoo fallback.
+        from xml.etree import ElementTree
+        base = symbol.split(".")[0]
+        names = {"TCS":"Tata Consultancy Services", "RELIANCE":"Reliance Industries",
+                 "HDFCBANK":"HDFC Bank", "HINDCOPPER":"Hindustan Copper"}
+        aliases = _KNOWN_COMPANY_QUERIES.get(base, ("", ()))[1]
+        name = names.get(base, aliases[0] if aliases else base)
+        records = {}
+        def add(title, url, date, domain):
+            title = sanitize_untrusted_text(title)
+            if not title or not sanitize_external_url(url):
+                return
+            if _classify_relevance(symbol, title) != "direct" and name.lower() not in title.lower():
+                return
+            if is_ambiguous_symbol(symbol) and name == base and ("$"+base) not in title:
+                return
+            records[title.lower()] = dict(title=title, url=url, seendate=date, domain=domain)
+
+        feed = "https://feeds.finance.yahoo.com/rss/2.0/headline"
+        ok = False
+        try:
+            with requests.get(feed, params={"s":symbol,"region":"US","lang":"en-US"},
+                              headers={"User-Agent":"Mozilla/5.0"}, stream=True,
+                              timeout=(2,4), allow_redirects=False) as response:
+                response.raise_for_status()
+                raw = response.raw.read(MAX_NEWS_BYTES+1, decode_content=True)
+                if len(raw)>MAX_NEWS_BYTES or b"<!ENTITY" in raw.upper():
+                    raise ValueError()
+                for item in ElementTree.fromstring(raw).findall(".//item"):
+                    link = item.findtext("link") or ""
+                    add(item.findtext("title"),link,item.findtext("pubDate"),urlsplit(link).hostname)
+                ok = True
+        except Exception:
+            pass
+        def age(article):
+            _, days = _parse_seen_date(article["seendate"], now_utc=datetime.now(timezone.utc))
+            return days if days is not None else 99999
+
+        if not records or min(map(age, records.values())) > NEWS_STALE_DAYS:
+            try:
+                import yfinance as yf
+                for item in yf.Search(name, max_results=1, news_count=12, timeout=4).news:
+                    date = datetime.fromtimestamp(item["providerPublishTime"],timezone.utc).isoformat()
+                    add(item.get("title"),item.get("link"),date,item.get("publisher"))
+                ok = True
+            except Exception:
+                pass
+        if not records and not ok:
+            raise NewsFetchError("unavailable","Headline provider temporarily unavailable.")
+        return "https://finance.yahoo.com/", json.dumps({"articles":sorted(records.values(), key=age)[:MAX_NEWS_ITEMS]}).encode()
 
 
 class GdeltDocNewsFetcher:
@@ -527,7 +634,7 @@ class NewsService:
             status=status,
             source_name=source_name,
             source_url=source_url,
-            citation_text=GDELT_CITATION_TEXT,
+            citation_text="Google News India · English headlines only. Publisher links via Google News." if source_url == INDIA_RSS else getattr(self.fetcher, "citation", GDELT_CITATION_TEXT),
             status_note=message,
             is_ambiguous_symbol=ambiguous,
             is_stale=False,
@@ -549,6 +656,9 @@ class NewsService:
         ambiguous = is_ambiguous_symbol(symbol)
         source_name = "GDELT DOC 2.0 (Metadata Index)"
         source_url = GDELT_TERMS_URL
+        if isinstance(self.fetcher, EquityHeadlines):
+            source_name = "Yahoo Finance"
+            source_url = "https://finance.yahoo.com/"
 
         if isinstance(self.fetcher, UnconfiguredNewsFetcher):
             try:
@@ -615,6 +725,8 @@ class NewsService:
 
         try:
             source_url, raw_json = self.fetcher.fetch_news_payload(symbol)
+            if source_url == INDIA_RSS:
+                source_name = "Google News India · English"
             items = parse_gdelt_articles(raw_json, symbol=symbol, now_utc=now_utc)
         except NewsFetchError as exc:
             return self._error_result(
@@ -636,7 +748,7 @@ class NewsService:
                 status="empty",
                 source_name=source_name,
                 source_url=source_url,
-                message=f"No matching headlines were returned by GDELT DOC 2.0 for {symbol}.",
+                message=f"No matching headlines were returned by {source_name} for {symbol}.",
                 ambiguous=ambiguous,
             )
             with self._lock:
@@ -657,7 +769,7 @@ class NewsService:
         status_note = (
             f"All retrieved headlines are older than {NEWS_STALE_DAYS} days."
             if is_stale
-            else f"Parsed {len(items)} sanitized headline record(s) from GDELT DOC 2.0."
+            else f"Parsed {len(items)} sanitized headline record(s) from {source_name}."
         )
         if ambiguous:
             status_note += (
@@ -681,7 +793,7 @@ class NewsService:
             status=status,
             source_name=source_name,
             source_url=source_url,
-            citation_text=GDELT_CITATION_TEXT,
+            citation_text="Google News India · English headlines only. Publisher links via Google News." if source_url == INDIA_RSS else getattr(self.fetcher, "citation", GDELT_CITATION_TEXT),
             status_note=status_note,
             is_ambiguous_symbol=ambiguous,
             is_stale=is_stale,

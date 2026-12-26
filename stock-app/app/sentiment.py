@@ -11,6 +11,7 @@ _CLAUSE_BREAKS: frozenset[str] = frozenset(
 )
 
 _POSITIVE_LEXICON: dict[str, float] = {
+    "uppercircuit": 2.0, "multibagger": 1.5,
     "beat": 2.0,
     "beats": 2.0,
     "beating": 2.0,
@@ -71,6 +72,7 @@ _POSITIVE_LEXICON: dict[str, float] = {
 
 _NEGATIVE_LEXICON: dict[str, float] = {
     "miss": -2.0,
+    "lowercircuit": -2.0, "selloff": -1.5,
     "misses": -2.0,
     "missed": -2.0,
     "plunge": -2.0,
@@ -180,7 +182,9 @@ class HeadlineSentiment:
 
 def score_headline_sentiment(headline: str) -> HeadlineSentiment:
     """Score a plain-text headline deterministically using an inspectable lexicon."""
-    tokens = _TOKEN_RE.findall((headline or "").lower())
+    text = (headline or "").lower()
+    text = re.sub(r"\b(upper|lower)[ -]circuit\b",r"\1circuit",text)
+    tokens = _TOKEN_RE.findall(text)
     raw_sum = 0.0
     pos_hits: list[str] = []
     neg_hits: list[str] = []

@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css"></head>
+<body><main class="method"><a href="/">← StockLab / Charts</a>
+<h1>Model &amp; signal guide</h1>
+<section class="panel"><h2>Reading the first panel</h2>
+<p>The probability estimates whether the next adjusted close will rise. The separate Buy / Hold / Sell indicator measures agreement among rules. It has no validated success probability and ignores fees, spread and slippage.</p>
+<p>Buy starts at +30 and Sell at −30. Values in between mean Hold. These thresholds and weights are design choices. Several inputs use the same prices, so agreement can overstate the evidence.</p>
+<table><thead><tr><th>Input</th><th>Max points</th><th>Calculation</th></tr></thead><tbody>
+<tr><td>Model</td><td>30</td><td>Six points per percentage point above or below 50%, capped at ±30.</td></tr>
+<tr><td>Trend</td><td>25</td><td>Compare the five-session average and latest close separately with the twenty-session average. Each adds or subtracts 12.5 points.</td></tr>
+<tr><td>Momentum</td><td>15</td><td>Five- and twenty-session price changes each contribute ±7.5. Ties score zero.</td></tr>
+<tr><td>RSI</td><td>10</td><td>Simple 14-session gains divided by total absolute movement, mapped from 0–100 to −10 through +10. Flat prices score zero.</td></tr>
+<tr><td>News</td><td>20</td><td>Direct headline matches up to seven days old. Sum of lexicon scores divided by at least three or the article count, whichever is larger, times 20. Missing coverage scores zero. News can arrive after the close.</td></tr></tbody></table></section>
+<section class="panel">          <h2>Calibration and bias audit</h2>
+            <p>Model trained through 2022 on MSFT, JPM, INFY.NS and HINDCOPPER.NS. A regularized sigmoid adjusts the model score by market. The latest fit uses 2025–26 outcomes through December 23, 2026. BSE uses the NSE adjustment.</p>
+            <p>Exploratory quarterly walk-forward review · 4,930 outcomes across ten stocks in 2025–26. Brier loss fell from 0.25097 to 0.25032 versus 0.25047 for a fixed historical rate. Lower is better.</p>
+            <p>82.4% of estimates exceeded 50%, while only 50.4% of closes rose. A 20-session block bootstrap found no clear improvement over the fixed rate. The method was revised after reviewing historical results. The selected stocks may not represent either market.</p>
+            <a href="/api/calibration" target="_blank" rel="noopener">Full audit by ticker and year</a>
+          
+<p>XGBoost uses 1-, 5- and 20-session returns, distances from two moving averages and 20-session volatility. The final regional calibration has a negative margin coefficient, so it reverses the raw ordering. Treat this as a sign of instability.</p>
+<table><thead><tr><th>Market</th><th>Rows</th><th>Mean forecast</th><th>Actual up</th><th>Brier</th></tr></thead>
+<tbody>{% for name,row in audit.market.items() %}<tr><td>{{ name }}</td><td>{{ row.n }}</td><td>{{ "%.1f"|format(row.mean*100) }}%</td><td>{{ "%.1f"|format(row.observed*100) }}%</td><td>{{ "%.5f"|format(row.brier) }}</td></tr>{% endfor %}</tbody></table>
+<p>These results assess the model alone. Historical, timestamped news is needed to test the combined rule.</p></section>        <section aria-labelledby="provenance-heading" class="panel provenance-card">
+          <h2 id="provenance-heading">Original model performance</h2>
+          <p class="provenance-intro">
+            Reproduces the pooled XGBoost cell in <code>pooled-equity-research.ipynb</code>
+            using <code>{{ provenance.model_file }}</code>.
+          </p>
+
+          <div class="benchmark-block">
+            <h3>2024+ Out-of-Sample Baseline Comparison</h3>
+            <p class="benchmark-note">
+              Trained prior to <code>2023-12-15</code> on 4 equities. Both chronological tests
+              trailed naive majority-class accuracy:
+            </p>
+
+            <div class="bench-item">
+              <div class="bench-labels">
+                <span>Seen symbols (MSFT, JPM, INFY.NS, HINDCOPPER.NS)</span>
+                <strong class="tabular">50.0% vs 51.38% baseline</strong>
+              </div>
+              <div class="bench-bars" aria-hidden="true">
+                <div class="bench-track">
+                  <div class="bench-fill model-fill" style="width: 50.0%"></div>
+                </div>
+                <div class="bench-track">
+                  <div class="bench-fill base-fill" style="width: 51.38%"></div>
+                </div>
+              </div>
+              <p class="bench-stats tabular">
+                2,968 rows · Log loss 0.6973 · Brier 0.2521 · Baseline 51.38% (51.35% in prior summary)
+              </p>
+            </div>
+
+            <div class="bench-item">
+              <div class="bench-labels">
+                <span>Unseen symbols (AAPL, RELIANCE.NS)</span>
+                <strong class="tabular">49.8% vs 51.68% baseline</strong>
+              </div>
+              <div class="bench-bars" aria-hidden="true">
+                <div class="bench-track">
+                  <div class="bench-fill model-fill" style="width: 49.8%"></div>
+                </div>
+                <div class="bench-track">
+                  <div class="bench-fill base-fill" style="width: 51.68%"></div>
+                </div>
+              </div>
+              <p class="bench-stats tabular">
+                1,484 rows · Log loss 0.6984 · Brier 0.2525 · Baseline 51.68%
+              </p>
+            </div>
+          </div>
+
+          <dl class="provenance-list">
+            <div>
+              <dt>Deployed Artifact</dt>
+              <dd>
+                Refit on <code>{{ provenance.refit_rows }}</code> rows through
+                <code>{{ provenance.refit_through }}</code> across
+                <code>{{ provenance.train_symbols | join(", ") }}</code>.
+              </dd>
+            </div>
+            <div>
+              <dt>Target &amp; Adjustment</dt>
+              <dd><code>{{ provenance.target }}</code> · <code>auto_adjust=True</code></dd>
+            </div>
+            <div>
+              <dt>Instrument Policy</dt>
+              <dd>
+                Equities only, never substituted. <code>XAGUSD</code> spot was unavailable from the
+                tested Yahoo endpoint.
+              </dd>
+            </div>
+          </dl>
+        </section>
+</main></body></html>

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <div class="ambient" aria-hidden="true"></div>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="terminal-topbar">
@@ -41,12 +42,16 @@
               Yahoo Finance equity ticker
             </label>
             <div class="input-row">
+              <select id="exchange" aria-label="Exchange for bare tickers">
+                <option value="">Auto</option><option value="US">US</option>
+                <option value=".NS">NSE</option><option value=".BO">BSE</option>
+              </select>
               <input
                 id="symbol-input"
                 name="symbol"
                 type="text"
                 value="{{ symbol }}"
-                placeholder="AAPL, MSFT, INFY.NS"
+                placeholder="Symbol or company" list="matches"
                 maxlength="20"
                 autocomplete="off"
                 autocapitalize="characters"
@@ -60,7 +65,10 @@
               </button>
             </div>
           </div>
+        <datalist id="matches"></datalist>
+          <span id="search-note" role="status"></span>
         </form>
+        <button type="button" id="motion" class="btn-secondary" aria-label="Pause background motion">Ⅱ</button>
 
         <button
           type="button"
@@ -88,7 +96,7 @@
       </div>
     </div>
 
-    <p id="symbol-hint" class="container">Yahoo Finance equities only · Adjusted daily prices through the last completed session</p>
+    <p id="symbol-hint" class="container">US · NSE · BSE &nbsp; / &nbsp; Yahoo Finance · Adjusted daily bars · Completed sessions only</p>
   </header>
 
   <main id="main-content" class="container terminal-main">
@@ -98,7 +106,7 @@
         <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
       </div>
       <details><summary>Model limitations</summary><p class="caution-strip-text">
-        <strong>Uncalibrated Score:</strong> {{ disclaimer_score_label }}
+        <strong>Original model only:</strong> {{ disclaimer_score_label }}
         <strong>Unproven Generalization:</strong> {{ generalization_warning }}
         <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
       </p></details>
@@ -131,6 +139,24 @@
       </span>
     </div>
 
+    <section id="decision" aria-live="polite" class="panel{% if not result %} is-hidden{% endif %}" data-side="{{ result.signal.label if result else '' }}">
+      <div><small id="sig-symbol">{{ result.symbol if result else "" }} · Research signal</small>
+        <strong id="sig-label">{{ result.signal.label if result else "" }}</strong>
+        <span id="sig-score">{{ "%+d"|format(result.signal.score) if result else "" }} / 100</span></div>
+      <div><small>Next close · model probabilities</small>
+        <b id="sig-prob">{{ result.calibrated.up_label if result else "" }} higher · {{ result.calibrated.flat_or_down_label if result else "" }} flat or lower</b>
+        <span id="sig-date">After {{ result.latest_data_date if result else "" }}</span></div>
+      <div><small>Trend, momentum &amp; sentiment</small>
+        <b id="sig-inputs">{{ result.signal.inputs if result else "" }}</b>
+        <span id="sig-news">{{ result.signal.news if result else "" }}</span></div>
+      <div><a href="/model">How it works ↗</a><span>−100 to +100 · Rule score only<br>No proven trading edge</span></div>
+    </section>
+    <nav class="watch" aria-label="Quick symbols">
+      <a href="/model">Model &amp; audit ↗</a><strong>Watchlist</strong>
+      {% for ticker in ["AAPL","MSFT","NVDA","AMZN","RELIANCE.NS","INFY.NS","TCS.BO","HDFCBANK.BO"] %}
+      <button type="button" class="chip" data-symbol="{{ ticker }}">{{ ticker }}</button>
+      {% endfor %}
+    </nav>
     <div class="terminal-grid">
       <div class="main-column">
         <section aria-label="Equity chart and ticker selection" class="panel chart-panel">
@@ -526,7 +552,7 @@
               </p>
               <p class="sentiment-method-note">
                 <strong>Attribution:</strong> {{ nw.citation_text }}
-                (<a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">gdeltproject.org</a>)
+                
               </p>
             </div>
 
@@ -574,6 +600,17 @@
       </div>
 
       <aside class="dock-column" aria-label="Experimental direction model and benchmark evidence">
+        <section id="forecast" class="panel{% if not result %} is-hidden{% endif %}" aria-live="polite">
+          <h2>Next session <span id="forecast-symbol">{{ result.symbol if result else "" }}</span></h2>
+          <p>XGBoost · Rolling regional calibration</p>
+          <div class="score-grid">
+            <div class="score-metric score-up">Higher<strong id="cal-up" class="score-value">{{ result.calibrated.up_label if result else "" }}</strong></div>
+            <div class="score-metric score-down">Flat or lower<strong id="cal-down" class="score-value">{{ result.calibrated.flat_or_down_label if result else "" }}</strong></div>
+          </div>
+          <p id="bias-note">{{ result.calibrated.bias_note if result else "" }}</p>
+          <p>No reliable directional edge. News sentiment and silver prices are independent of this forecast.</p>
+          <a href="/model">See methodology and performance ↗</a>
+        </section>
         <section
           id="result-section"
           aria-labelledby="score-panel-heading"
@@ -581,15 +618,15 @@
           class="panel score-panel {% if not result %}is-hidden{% endif %}"
         >
           {% if result %}
-            <div class="score-panel-top">
+            <details><summary>Original uncalibrated model and features</summary><div class="score-panel-top">
               <h2 id="score-panel-heading">Experimental Next-Session Score</h2>
               <span class="badge badge-caution">Uncalibrated · Not Trading Advice</span>
             </div>
-            <p class="score-target">Target: Next-session adjusted close return &gt; 0</p>
+            <p class="score-target">XGBoost · Uncalibrated model probabilities<br>Next-session adjusted close return &gt; 0</p>
 
             <div class="score-grid">
               <div class="score-metric score-up">
-                <span class="score-label">Next-session higher</span>
+                <span class="score-label">Higher close</span>
                 <strong class="score-value tabular">{{ result.up_percent }}</strong>
               </div>
               <div class="score-metric score-down">
@@ -638,91 +675,20 @@
                 </table>
               </div>
             </div>
+            </details>
           {% endif %}
         </section>
 
-        <section aria-labelledby="provenance-heading" class="panel provenance-card">
-          <h2 id="provenance-heading">Model performance</h2>
-          <p class="provenance-intro">
-            Reproduces the pooled XGBoost cell in <code>pooled-equity-research.ipynb</code>
-            using <code>{{ provenance.model_file }}</code>.
-          </p>
-
-          <div class="benchmark-block">
-            <h3>2024+ Out-of-Sample Baseline Comparison</h3>
-            <p class="benchmark-note">
-              Trained prior to <code>2023-12-15</code> on 4 equities. Both chronological tests
-              trailed naive majority-class accuracy:
-            </p>
-
-            <div class="bench-legend" aria-label="Benchmark colors">
-              <span><i class="key-model"></i> Model</span><span><i class="key-baseline"></i> Majority baseline</span>
-            </div>
-            <div class="bench-item">
-              <div class="bench-labels">
-                <span>Seen symbols (MSFT, JPM, INFY.NS, HINDCOPPER.NS)</span>
-                <strong class="tabular">50.0% vs 51.38% baseline</strong>
-              </div>
-              <div class="bench-bars" aria-hidden="true">
-                <div class="bench-track">
-                  <div class="bench-fill model-fill" style="width: 50.0%"></div>
-                </div>
-                <div class="bench-track">
-                  <div class="bench-fill base-fill" style="width: 51.38%"></div>
-                </div>
-              </div>
-              <p class="bench-stats tabular">
-                2,968 rows · Log loss 0.6973 · Brier 0.2521 · Baseline 51.38% (51.35% in prior summary)
-              </p>
-            </div>
-
-            <div class="bench-item">
-              <div class="bench-labels">
-                <span>Unseen symbols (AAPL, RELIANCE.NS)</span>
-                <strong class="tabular">49.8% vs 51.68% baseline</strong>
-              </div>
-              <div class="bench-bars" aria-hidden="true">
-                <div class="bench-track">
-                  <div class="bench-fill model-fill" style="width: 49.8%"></div>
-                </div>
-                <div class="bench-track">
-                  <div class="bench-fill base-fill" style="width: 51.68%"></div>
-                </div>
-              </div>
-              <p class="bench-stats tabular">
-                1,484 rows · Log loss 0.6984 · Brier 0.2525 · Baseline 51.68%
-              </p>
-            </div>
-          </div>
-
-          <dl class="provenance-list">
-            <div>
-              <dt>Deployed Artifact</dt>
-              <dd>
-                Refit on <code>{{ provenance.refit_rows }}</code> rows through
-                <code>{{ provenance.refit_through }}</code> across
-                <code>{{ provenance.train_symbols | join(", ") }}</code>.
-              </dd>
-            </div>
-            <div>
-              <dt>Target &amp; Adjustment</dt>
-              <dd><code>{{ provenance.target }}</code> · <code>auto_adjust=True</code></dd>
-            </div>
-            <div>
-              <dt>Instrument Policy</dt>
-              <dd>
-                Equities only, never substituted. <code>XAGUSD</code> spot was unavailable from the
-                tested Yahoo endpoint.
-              </dd>
-            </div>
-          </dl>
-        </section>
         <section id="xagusd-card" aria-labelledby="xagusd-heading" class="panel xagusd-card">
           <div class="score-panel-top">
             <h2 id="xagusd-heading">Spot XAG/USD Research</h2>
-            <span class="badge badge-warn">Unavailable · Config Required</span>
+            <span class="badge badge-neutral" id="silver-state">Checking quote</span>
           </div>
-          <p class="xagusd-reason">{{ xagusd_status.reason }}</p>
+          <div class="metal"><strong id="silver-price" aria-live="polite">—</strong> USD / troy oz</div>
+          <p id="silver-asof">Awaiting a timestamped silver quote</p>
+          <p class="session-caveat"><a href="https://gold-api.com/assets/silver" target="_blank" rel="noopener noreferrer">Gold API</a> · Indicative spot quote · Refreshes every minute. No equity forecast is applied to silver.</p>
+          <details><summary>Historical data requirements</summary>
+          <p>Historical silver bars and forecasts require a separate provider and model.</p>
           <p class="xagusd-policy">
             <strong>Non-Substitution:</strong> {{ xagusd_status.non_substitution_policy }}
           </p>
@@ -742,7 +708,7 @@
                 </div>
               {% endfor %}
             </div>
-          </details>
+          </details></details>
         </section>
 
       </aside>
@@ -752,7 +718,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p>
-        StockLab · Equity Research Terminal · Uncalibrated experimental model · Historical bars only · Not investment or trading advice.
+        StockLab · Experimental models · Historical bars only · Not investment or trading advice.
       </p>
     </div>
   </footer>

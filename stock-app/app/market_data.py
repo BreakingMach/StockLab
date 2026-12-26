@@ -17,7 +17,7 @@ from app.errors import (
 )
 
 # Equity ticker grammar: letters/digits with optional exchange suffix or share-class dash.
-_SYMBOL_PATTERN = re.compile(r"^[A-Z0-9](?:[A-Z0-9.\-]{0,18}[A-Z0-9])?$")
+_SYMBOL_PATTERN = re.compile(r"^[A-Z0-9](?:[A-Z0-9.&\-]{0,18}[A-Z0-9])?$")
 
 _CRYPTO_QUOTE_PATTERN = re.compile(
     r"^[A-Z0-9]+-(?:USD|EUR|GBP|JPY|INR|AUD|CAD|CHF|USDT|USDC|BTC|ETH)$"

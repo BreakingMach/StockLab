@@ -81,7 +81,8 @@
   }
 
   function setBusy(isBusy) {
-    submitBtn.disabled = isBusy;
+    if (isBusy) document.getElementById("decision").classList.add("is-hidden");
+    submitBtn.disabled = false;
     submitBtn.setAttribute("aria-busy", isBusy ? "true" : "false");
     loadingBanner.classList.toggle("is-hidden", !isBusy);
   }
@@ -109,6 +110,7 @@
       escapeHtml(message || "Unable to fetch or score this ticker.") +
       "</p>" +
       (detail ? '<p class="status-detail">' + escapeHtml(detail) + "</p>" : "");
+    document.getElementById("forecast").classList.add("is-hidden");
     resultSection.classList.add("is-hidden");
     newsPanel.classList.add("is-hidden");
     chartContent.classList.add("is-hidden");
@@ -171,6 +173,20 @@
       return;
     }
     const chart = state.payload.chart;
+    const toolbar = chartContent.querySelector(".chart-toolbar");
+    if (toolbar && !toolbar.querySelector(".line-toggle") && chart.mode === "candlestick") {
+      const toggle = document.createElement("button");
+      toggle.className = "tool-btn line-toggle";
+      toggle.type = "button";
+      toggle.textContent = "Line";
+      function update() {
+        toggle.classList.toggle("is-active", !!state.line);
+        toggle.setAttribute("aria-pressed", String(!!state.line));
+      }
+      toggle.onclick = () => { state.line = !state.line; update(); renderInteractiveChart(); };
+      update();
+      toolbar.prepend(toggle);
+    }
     const bars = getVisibleBars(chart);
     state.visibleBars = bars;
     if (bars.length < 2) {
@@ -180,8 +196,8 @@
       state.activeIndex = bars.length - 1;
     }
 
-    const width = 860;
-    const height = 380;
+    const width = Math.max(330, Math.round(viewport.clientWidth || 860));
+    const height = Math.min(580, Math.max(340, Math.round(width * .49)));
     const padLeft = 12;
     const padRight = 76;
     const padTop = 16;
@@ -273,9 +289,12 @@
           parts.push('<rect class="' + (isUp ? "vol-up" : "vol-down") + '" x="' + xLeft + '" y="' + vy + '" width="' + bodyW.toFixed(2) + '" height="' + vh + '" />');
         }
 
+        if (state.line) closePts.push(cx + "," + yC);
+        else {
         parts.push('<line class="' + (isUp ? "wick-up" : "wick-down") + '" x1="' + cx + '" y1="' + yH + '" x2="' + cx + '" y2="' + yL + '" />');
         parts.push('<rect class="' + (isUp ? "body-up" : "body-down") + '" x="' + xLeft + '" y="' + rectY + '" width="' + bodyW.toFixed(2) + '" height="' + rectH + '" />');
 
+        }
         if (state.showMa5 && b.ma_5 !== null && b.ma_5 !== undefined) {
           ma5Pts.push(cx + "," + p2y(b.ma_5));
         }
@@ -298,6 +317,9 @@
       parts.push('<polyline class="spark-line" points="' + closePts.join(" ") + '" />');
     }
 
+    if (state.line && chart.mode === "candlestick") {
+      parts.push('<polyline class="price-line" points="' + closePts.join(" ") + '" />');
+    }
     const lastBar = bars[bars.length - 1];
     const lastY = p2y(lastBar.close);
     const lastIsUp = chart.mode === "candlestick" ? lastBar.close >= lastBar.open : true;
@@ -305,7 +327,7 @@
     parts.push('<rect class="last-price-tag ' + (lastIsUp ? "is-up" : "is-down") + '" x="' + (plotRight + 2) + '" y="' + (lastY - 10) + '" width="70" height="20" rx="3" />');
     parts.push('<text class="last-price-text" x="' + (plotRight + 37) + '" y="' + (lastY + 4) + '" text-anchor="middle">' + escapeHtml(formatPrice(lastBar.close)) + "</text>");
 
-    const tickSet = [0, Math.floor((n - 1) / 4), Math.floor((n - 1) / 2), Math.floor((3 * (n - 1)) / 4), n - 1];
+    const tickSet = width < 520 ? [0, Math.floor(n/2), n-1] : [0, Math.floor((n - 1) / 4), Math.floor((n - 1) / 2), Math.floor((3 * (n - 1)) / 4), n - 1];
     const uniqueTicks = Array.from(new Set(tickSet)).sort(function (a, b) { return a - b; });
     uniqueTicks.forEach(function (ti) {
       const anchor = ti === 0 ? "start" : ti === n - 1 ? "end" : "middle";
@@ -324,7 +346,7 @@
     viewport.innerHTML = parts.join("");
     updateLegendAndAnnouncement(activeBar, false);
 
-    viewport.onmousemove = function (ev) {
+    viewport.onpointermove = function (ev) {
       const rect = viewport.getBoundingClientRect();
       if (!rect.width) return;
       const svgX = ((ev.clientX - rect.left) / rect.width) * width;
@@ -528,12 +550,13 @@
       .join("");
 
     resultSection.innerHTML =
+      '<details><summary>Original uncalibrated model and features</summary>' +
       '<div class="score-panel-top">' +
       '<h2 id="score-panel-heading">Experimental Next-Session Score</h2>' +
       '<span class="badge badge-caution">Uncalibrated · Not Trading Advice</span></div>' +
-      '<p class="score-target">Target: Next-session adjusted close return &gt; 0</p>' +
+      '<p class="score-target">XGBoost · Uncalibrated model probabilities<br>Next-session adjusted close return &gt; 0</p>' +
       '<div class="score-grid">' +
-      '<div class="score-metric score-up"><span class="score-label">Next-session higher</span><strong class="score-value tabular">' + escapeHtml(data.up_percent) + "</strong></div>" +
+      '<div class="score-metric score-up"><span class="score-label">Higher close</span><strong class="score-value tabular">' + escapeHtml(data.up_percent) + "</strong></div>" +
       '<div class="score-metric score-down"><span class="score-label">Unchanged or lower</span><strong class="score-value tabular">' + escapeHtml(data.down_or_flat_percent) + "</strong></div></div>" +
       '<div class="split-bar" role="img" aria-label="Uncalibrated up score ' + escapeHtml(data.up_percent) + " versus unchanged or lower score " + escapeHtml(data.down_or_flat_percent) + '"><div class="split-bar-up" style="width: ' + clampedUpWidth + '"></div></div>' +
       '<p class="session-caveat">' + escapeHtml(data.next_session_note) + "</p>" +
@@ -542,9 +565,30 @@
       '<div class="features-block"><h3>Exact 6 Model Features (Latest Completed Bar)</h3>' +
       '<div class="table-scroll"><table class="features-table"><thead><tr>' +
       '<th scope="col">#</th><th scope="col">Feature</th><th scope="col" class="num-col">Value</th>' +
-      "</tr></thead><tbody>" + featRowsHtml + "</tbody></table></div></div>";
+      "</tr></thead><tbody>" + featRowsHtml + "</tbody></table></div></div></details>";
 
     resultSection.classList.remove("is-hidden");
+    const forecast = document.getElementById("forecast");
+    forecast.classList.toggle("is-hidden", !data.calibrated);
+    if (data.calibrated) {
+      document.getElementById("forecast-symbol").textContent = data.symbol;
+      document.getElementById("bias-note").textContent = data.calibrated.bias_note;
+      document.getElementById("cal-up").textContent = data.calibrated.up_label;
+      document.getElementById("cal-down").textContent = data.calibrated.flat_or_down_label;
+    }
+    const box = document.getElementById("decision");
+    const signal = data.signal;
+    if (signal && data.calibrated) {
+      box.dataset.side = signal.label;
+      const fields = {
+        symbol:data.symbol + " · Research signal", label:signal.label,
+        score:(signal.score >= 0 ? "+" : "") + signal.score + " / 100",
+        prob:data.calibrated.up_label + " higher · " + data.calibrated.flat_or_down_label + " flat or lower",
+        date:"After " + data.latest_data_date, inputs:signal.inputs, news:signal.news
+      };
+      for (const [key,value] of Object.entries(fields)) document.getElementById("sig-"+key).textContent = value;
+      box.classList.remove("is-hidden");
+    }
     renderNewsPanel(data.news);
   }
 
@@ -638,7 +682,7 @@
         '<p class="tentative-relevance-note"><strong>Tentative Directional Relevance:</strong> ' + escapeHtml(nw.tentative_relevance_note) + "</p>" +
         '<p class="sentiment-method-note"><strong>Method:</strong> ' + escapeHtml(nw.method_description) + "</p>" +
         '<p class="sentiment-method-note"><strong>Attribution:</strong> ' + escapeHtml(nw.citation_text || "") +
-        ' (<a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">gdeltproject.org</a>)</p></div>' +
+        ' </p></div>' +
         '<ul class="news-list">' + listHtml + "</ul>";
     } else {
       bodyHtml =
@@ -655,11 +699,64 @@
     newsPanel.classList.remove("is-hidden");
   }
 
-  async function submitSymbol(rawSymbol) {
+  const exchange = document.querySelector("#exchange");
+  const matches = document.querySelector("#matches");
+  const note = document.querySelector("#search-note");
+  let timer, search, request;
+  function resetSearch() {
+    clearTimeout(timer);
+    if (search) search.abort();
+    matches.replaceChildren();
+    note.textContent = "";
+  }
+  input.addEventListener("input", () => {
+    resetSearch();
+    const query = input.value.trim();
+    if (query.length < 2) return;
+    if (query.length > 20) return;
+    timer = setTimeout(async () => {
+      search = new AbortController();
+      try {
+        const response = await fetch("/api/symbols?q=" + encodeURIComponent(query), {signal:search.signal});
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (query !== input.value.trim()) return;
+        for (const item of data.items) {
+          const market = item.symbol.match(/\.(NS|BO)$/)?.[0] || "US";
+          if (!exchange.value || exchange.value === market) {
+            matches.append(new Option(item.name + " · " + item.exchange, item.symbol));
+          }
+        }
+      } catch (e) {
+        if (e.name !== "AbortError") note.textContent = "Search unavailable. Enter a ticker directly.";
+      }
+    }, 350);
+  });
+  exchange.onchange = () => input.dispatchEvent(new Event("input"));
+  const motion = document.querySelector("#motion");
+  let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function setMotion() {
+    document.body.classList.toggle("paused", paused);
+    motion.textContent = paused ? "▶" : "Ⅱ";
+    motion.title = paused ? "Start background motion" : "Pause background motion";
+    motion.setAttribute("aria-label", motion.title);
+  }
+  motion.onclick = () => { paused = !paused; setMotion(); };
+  setMotion();
+  new ResizeObserver(() => {
+    if (chartContent.clientWidth) renderInteractiveChart();
+  }).observe(chartContent);
+
+  async function submitSymbol(rawSymbol, automatic = false) {
+    resetSearch();
+    if (request) request.abort();
+    const current = request = new AbortController();
     const cleaned = (rawSymbol || "").trim().toUpperCase();
     input.value = cleaned;
 
-    if (window.history && window.history.replaceState) {
+    document.querySelectorAll(".watch button").forEach(button =>
+      button.setAttribute("aria-pressed", "false"));
+    if (!automatic && window.history && window.history.replaceState) {
       const nextUrl = cleaned ? "/?symbol=" + encodeURIComponent(cleaned) : "/";
       window.history.replaceState(null, "", nextUrl);
     }
@@ -667,6 +764,7 @@
     setBusy(true);
     try {
       const response = await fetch("/api/predict", {
+        signal: current.signal,
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ symbol: cleaned }),
@@ -676,6 +774,7 @@
       if (contentType.includes("application/json")) {
         payload = await response.json();
       }
+      if (current !== request) return;
       if (!response.ok) {
         const err = (payload && payload.error) || {};
         showError(
@@ -690,14 +789,18 @@
         return;
       }
       renderResult(payload);
+      document.querySelectorAll(".watch button").forEach(button =>
+        button.setAttribute("aria-pressed", String(button.dataset.symbol === cleaned)));
+      if (input.value === cleaned) resetSearch();
     } catch (_err) {
+      if (current !== request) return;
       showError(
         "network_error",
         "Could not reach the prediction endpoint. Verify the server is running and try again.",
         null
       );
     } finally {
-      setBusy(false);
+      if (current === request) setBusy(false);
     }
   }
 
@@ -718,13 +821,46 @@
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    submitSymbol(input.value);
+    let symbol = input.value.trim().toUpperCase();
+    if (!symbol) return input.focus();
+    const suffix = symbol.match(/\.(NS|BO)$/)?.[0];
+    if (exchange.value && suffix && suffix !== exchange.value) {
+      note.textContent = "The ticker suffix conflicts with the exchange. Select Auto or correct the ticker.";
+      return;
+    }
+    if (exchange.value && exchange.value !== "US" && !symbol.includes(".")) symbol += exchange.value;
+    submitSymbol(symbol);
   });
 
   document.querySelectorAll(".chip[data-symbol]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       const sym = btn.getAttribute("data-symbol") || "";
+      exchange.value = "";
       submitSymbol(sym);
     });
   });
+  if (!initialScript && !input.value && statusBanner.classList.contains("is-hidden")) {
+    input.addEventListener("focus", () => input.select(), {once:true});
+    submitSymbol("AAPL", true);
+  }
 })();
+
+async function refreshSilver() {
+  const label = document.getElementById("silver-state");
+  const price = document.getElementById("silver-price");
+  const stamp = document.getElementById("silver-asof");
+  try {
+    const response = await fetch("/api/spot/silver", {cache:"no-store", signal:AbortSignal.timeout(12000)});
+    const quote = await response.json();
+    if (!response.ok || !Number.isFinite(quote.price)) throw Error();
+    price.textContent = quote.price.toFixed(3);
+    label.textContent = quote.status === "recent" ? "Latest quote" : "Delayed";
+    stamp.textContent = "As of " + new Date(quote.updated).toLocaleString();
+  } catch {
+    label.textContent = "Unavailable";
+    price.textContent = "—";
+    stamp.textContent = "No verified quote. Retrying in one minute.";
+  }
+}
+refreshSilver();
+setInterval(() => { if (!document.hidden) refreshSilver(); }, 60000);

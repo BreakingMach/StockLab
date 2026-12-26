@@ -79,7 +79,7 @@ def test_xagusd_endpoint_ui_panel_and_predict_rejection() -> None:
     home = client.get("/")
     assert home.status_code == 200
     assert "Spot XAG/USD Research" in home.text
-    assert "Unavailable · Config Required" in home.text
+    assert 'id="silver-price"' in home.text and "Historical data requirements" in home.text
     assert "TWELVEDATA_API_KEY" in home.text
 
     for sym in ("XAGUSD", "XAG/USD", "XAGUSD=X"):

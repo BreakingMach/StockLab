@@ -59,7 +59,11 @@ def _base_template_context(request: Request) -> dict[str, Any]:
 
 def _result_payload_for_view(result: PredictionResult) -> dict[str, Any]:
     """Attach candlestick / close-only chart payload and formatting to response."""
+    from .research import estimate
     payload = result.to_api_dict()
+    payload["calibrated"] = estimate(result.features, result.symbol)
+    from .signal import decision
+    payload["signal"] = decision(result.recent_series, payload["calibrated"]["up"], result.news)
     payload["latest_adjusted_close_formatted"] = result.latest_adjusted_close_formatted
     payload["chart"] = build_terminal_chart_payload(
         symbol=result.symbol,
@@ -87,7 +91,7 @@ def create_app(
     service = PredictionService(
         model=loaded_model,
         fetcher=resolved_fetcher,
-        news_service=NewsService(fetcher=news_fetcher),
+        news_service=NewsService(fetcher=news_fetcher, min_request_interval_seconds=0 if isinstance(news_fetcher, EquityHeadlines) else 5),
         history_period=resolved_settings.history_period,
         max_staleness_days=resolved_settings.max_staleness_days,
     )
@@ -145,6 +149,31 @@ def create_app(
     def api_xagusd_status() -> dict[str, Any]:
         """Return spot XAG/USD availability and configuration requirements."""
         return inspect_xagusd_status().to_api_dict()
+
+    @app.get("/model", response_class=HTMLResponse)
+    def model_page(request: Request):
+        from .research import audit_report
+        context = _base_template_context(request)
+        context["audit"] = audit_report()
+        return templates.TemplateResponse(request=request, name="model.html", context=context)
+
+    @app.get("/api/calibration")
+    def calibration():
+        from .research import audit_report
+        return audit_report()
+
+    @app.get("/api/spot/silver")
+    def spot_silver():
+        from .research import silver
+        return silver()
+
+    @app.get("/api/symbols")
+    def symbols(q: str = Query(min_length=2, max_length=48)):
+        from .symbols import lookup
+        try:
+            return {"items": lookup(q.strip().upper())}
+        except Exception:
+            return JSONResponse(status_code=503, content={"items": [], "error": "Search unavailable"})
 
     @app.post("/api/predict")
     def api_predict(payload: PredictRequest) -> JSONResponse:
@@ -226,4 +255,6 @@ def create_app(
     return app
 
 
-app = create_app()
+from .news import EquityHeadlines
+import os
+app = create_app(news_fetcher=EquityHeadlines() if not os.getenv("NEWS_PROVIDER") else None)
