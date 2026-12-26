@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: stock-direction-research
+    runtime: python
+    rootDir: stock-app
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: STOCK_APP_MAX_STALENESS_DAYS
+        value: "10"
+      - key: STOCK_APP_HISTORY_PERIOD
+        value: "6mo"

@@ -3,11 +3,11 @@
 > **Experimental Research Only — Not Trading Advice.**
 > Output scores are **uncalibrated** raw model probabilities (`XGBClassifier.predict_proba`) from an experimental research prototype. They are **not** calibrated probabilities, price predictions, or financial/trading recommendations.
 >
-> **Generalization Is Unproven:** In 2024+ chronological out-of-sample tests in `pooled-equity-research-draft.ipynb`, the model achieved **50.0% vs 51.38% majority baseline on seen symbols** (`51.35%` in earlier summary; recorded notebook run: `2,968` rows, accuracy `0.5000`, baseline `0.5138`, log loss `0.6973`, Brier `0.2521`) and **49.8% vs 51.68% majority baseline on unseen symbols** (recorded notebook run: `1,484` rows, accuracy `0.4980`, baseline `0.5168`, log loss `0.6984`, Brier `0.2525`).
+> **Generalization Is Unproven:** In 2024+ chronological out-of-sample tests in `pooled-equity-research.ipynb`, the model achieved **50.0% vs 51.38% majority baseline on seen symbols** (`51.35%` in earlier summary; recorded notebook run: `2,968` rows, accuracy `0.5000`, baseline `0.5138`, log loss `0.6973`, Brier `0.2521`) and **49.8% vs 51.68% majority baseline on unseen symbols** (recorded notebook run: `1,484` rows, accuracy `0.4980`, baseline `0.5168`, log loss `0.6984`, Brier `0.2525`).
 
 ## Overview
 
-This standalone FastAPI web application (`stock-app`) serves the serialized XGBoost classifier (`model/pooled_equity_model.json`, byte-identical to `../pooled_equity_model.json`) and reproduces the pooled equity training cell's exact preprocessing, feature order, price adjustment, target framing, and completed-bar cutoff.
+This standalone FastAPI web application (`stock-app`) serves the serialized XGBoost classifier (`model/pooled_equity_model.json`) and reproduces the pooled equity training cell's exact preprocessing, feature order, price adjustment, target framing, and completed-bar cutoff.
 
 ### Exact Model Contract
 
@@ -70,6 +70,7 @@ stock-app/
 ├── pytest.ini
 ├── README.md
 ├── render.yaml
+├── requirements-dev.txt
 └── requirements.txt
 ```
 
@@ -107,14 +108,15 @@ Open `http://127.0.0.1:8000` in your browser.
 From inside `stock-app/`:
 
 ```bash
-pytest
+python -m pip install -r requirements-dev.txt
+python -m pytest
 ```
 
 The test suite covers:
-- Exact feature-order, calculation, and target parity against `pooled-equity-research-draft.ipynb`
+- Exact feature-order, calculation, and target parity against `pooled-equity-research.ipynb`
 - Strict no-lookahead verification across timezones (perturbing today's excluded bar leaves features, OHLC bars, and predictions unchanged)
 - Synthetic mocked OHLCV candlestick chart generation, split/dividend adjustments, close-only/missing-OHLC fallbacks, and keyboard-accessible terminal markup
-- Model loading, `feature_names_in_` verification, SHA-256 parity with `../pooled_equity_model.json`, and missing/corrupt model error handling
+- Model loading, `feature_names_in_` verification, optional SHA-256 comparison if the original artifact is available, and missing/corrupt model error handling
 - Symbol validation, non-substitution rejections (`XAGUSD`, `=X`, `=F`, `^GSPC`, `-USD`), empty/missing/stale/insufficient-bar error handling, and missing-`yfinance` error handling
 - Spot `XAG/USD` unavailability/configuration checks (`test_xagusd.py`, documenting Yahoo `XAGUSD=X` 404, Stooq key requirement, CurrencyFreaks Open Rates personal/non-commercial limit, commercial API key plan requirement, and blended official-source/central-bank daily reference vs live spot distinction)
 - News policy & security checks (`test_news_sentiment.py`: unconfigured default, opt-in GDELT DOC 2.0 host/timeout/payload caps, 1-per-5s rate-limit cooldown & TTL cache, non-JSON throttling, XSS/URL sanitization, transparent headline sentiment & clause-bounded negation reversal, ambiguity/staleness, and tentative relevance)
@@ -125,7 +127,7 @@ The test suite covers:
 This directory includes both `render.yaml` and `Procfile` for [Render](https://render.com), configured with restricted-default Uvicorn (no `--proxy-headers` or `--forwarded-allow-ips="*"` trust, as templates use root-relative `/static/...` URLs):
 
 - **If deploying `stock-app/` as the repository root:** Render detects `render.yaml` directly (`pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`).
-- **If deploying from a parent repository containing `stock-app/`:** Create a Python Web Service with **Root Directory** set to `stock-app`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and Health Check Path `/health`.
+- **If deploying this repository:** Use the root `render.yaml` Blueprint, or create a Python Web Service with **Root Directory** set to `stock-app`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and Health Check Path `/health`.
 
 ## Limitations
 
