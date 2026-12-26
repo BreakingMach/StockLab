@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>StockLab | Equity Research Terminal</title>
+  <title>StockLab · Equity research</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -12,27 +12,28 @@
   <header class="terminal-topbar">
     <div class="container topbar-inner">
       <div class="brand-cluster">
-        <div class="brand-lockup">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M7 22V12M16 25V6M25 16V9"/>
-              <rect x="4" y="14" width="6" height="6" rx="1" fill="currentColor" stroke="none"/>
-              <rect x="13" y="10" width="6" height="10" rx="1" fill="currentColor" stroke="none"/>
-              <rect x="22" y="11" width="6" height="3" rx="1" fill="currentColor" stroke="none"/>
-            </svg>
-          </span>
-          <div>
-            <h1>StockLab</h1>
-            <p class="subtitle">Equity Research Terminal</p>
-          </div>
-        </div>
-        <div class="brand-badges">
-          <span class="badge badge-caution">Experimental Research</span>
-          <span class="badge badge-neutral">Equities Only</span>
-          <span class="badge badge-neutral">XGBoost</span>
-        </div>
+        <h1><svg aria-hidden="true"
+  class="lucide lucide-chart-candlestick"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M9 5v4" />
+  <rect width="4" height="6" x="7" y="9" rx="1" />
+  <path d="M9 15v2" />
+  <path d="M17 3v2" />
+  <rect width="4" height="8" x="15" y="5" rx="1" />
+  <path d="M17 13v3" />
+  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+</svg> StockLab</h1>
+        <span>Equity research</span>
       </div>
-
       <div class="topbar-controls">
         <form id="predict-form" method="post" action="/" class="terminal-search-form" novalidate>
           <div class="search-field">
@@ -55,7 +56,7 @@
                 required
               />
               <button type="submit" id="submit-btn" class="btn-primary">
-                <span class="btn-label">Load Chart &amp; Score</span>
+                <span class="btn-label">Analyze</span>
               </button>
             </div>
           </div>
@@ -68,26 +69,26 @@
           aria-pressed="false"
           aria-label="Toggle color theme"
         >
-          <span id="theme-toggle-label">Theme: Terminal Dark</span>
+          <svg aria-hidden="true"
+  class="lucide lucide-contrast"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="12" r="10" />
+  <path d="M12 18a6 6 0 0 0 0-12v12z" />
+</svg><span id="theme-toggle-label">Dark</span>
         </button>
       </div>
     </div>
 
-    <div class="container topbar-subrow">
-      <p id="symbol-hint" class="field-hint">
-        Completed daily bars via <code>yfinance</code> (<code>auto_adjust=True</code>).
-        Today's incomplete bar is excluded. <code>XAGUSD</code>, FX (<code>=X</code>), futures
-        (<code>=F</code>), and indices (<code>^...</code>) are rejected without substitution.
-      </p>
-      <div class="examples-bar" aria-label="Sample equity tickers">
-        <span class="examples-label">Quick tickers:</span>
-        <div class="chip-list">
-          {% for ex in example_symbols %}
-            <button type="button" class="chip" data-symbol="{{ ex }}">{{ ex }}</button>
-          {% endfor %}
-        </div>
-      </div>
-    </div>
+    <p id="symbol-hint" class="container">Yahoo Finance equities only · Adjusted daily prices through the last completed session</p>
   </header>
 
   <main id="main-content" class="container terminal-main">
@@ -96,11 +97,11 @@
         <span class="caution-icon" aria-hidden="true">!</span>
         <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
       </div>
-      <p class="caution-strip-text">
+      <details><summary>Model limitations</summary><p class="caution-strip-text">
         <strong>Uncalibrated Score:</strong> {{ disclaimer_score_label }}
         <strong>Unproven Generalization:</strong> {{ generalization_warning }}
         <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
-      </p>
+      </p></details>
     </section>
 
     <div
@@ -132,32 +133,38 @@
 
     <div class="terminal-grid">
       <div class="main-column">
-        <section aria-label="Historical daily price chart" class="panel chart-panel">
+        <section aria-label="Equity chart and ticker selection" class="panel chart-panel">
         <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
-          <div class="empty-panel-header"><span>Market chart</span><span class="empty-status">Awaiting ticker</span></div>
-          <div class="empty-body">
-            <span class="empty-icon" aria-hidden="true">
-              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 7v34h33"/><path d="M17 27V13m9 20V18m9 4V8"/>
-                <rect x="14" y="17" width="6" height="7" rx="1"/><rect x="23" y="22" width="6" height="8" rx="1"/><rect x="32" y="12" width="6" height="7" rx="1"/>
-              </svg>
-            </span>
-            <h2>Explore an equity</h2>
-            <p class="empty-lead">
-              No ticker loaded yet. Enter a symbol above to view the Historical Daily Candlestick Chart,
-              the model's next-session score and evidence.
-            </p>
-            <p class="empty-note">
-              Real completed daily adjusted bars only. No placeholder or synthetic market data is shown here.
-            </p>
+          <h2 id="browse-heading">Explore an equity</h2>
+          <p>Enter a ticker above or choose a company to view its price history, news and experimental direction score.</p>
+          {% set companies = {"AAPL":"Apple","MSFT":"Microsoft","JPM":"JPMorgan Chase","INFY.NS":"Infosys","RELIANCE.NS":"Reliance Industries","HINDCOPPER.NS":"Hindustan Copper"} %}
+          <div class="directory">
+            {% for ex in example_symbols %}
+            <button type="button" class="chip" data-symbol="{{ ex }}">
+              <b>{{ ex }}</b><span>{{ companies.get(ex, ex) }}</span>
+              <small>{{ "India" if ex.endswith(".NS") else "US" }}</small><svg aria-hidden="true"
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+            </button>
+            {% endfor %}
           </div>
-          <div class="empty-workflow">
-            <div><span class="workflow-number">01</span><strong>Choose a ticker</strong><small>Use an equity symbol</small></div>
-            <div><span class="workflow-number">02</span><strong>Inspect the chart</strong><small>Completed daily history</small></div>
-            <div><span class="workflow-number">03</span><strong>Review the evidence</strong><small>Features and limitations</small></div>
-          </div>
+          <details class="data-note">
+            <summary>About chart data</summary>
+            <p>No ticker loaded yet. No placeholder or synthetic market data is shown here. Charts use completed daily bars from Yahoo Finance (yfinance) with <code>auto_adjust=True</code>.</p>
+          </details>
         </div>
-
         <div id="chart-content" class="{% if not result %}is-hidden{% endif %}">
           {% if result and result.chart %}
             <div class="chart-meta-header">
@@ -635,7 +642,7 @@
         </section>
 
         <section aria-labelledby="provenance-heading" class="panel provenance-card">
-          <h2 id="provenance-heading">Model Evidence &amp; Limitations</h2>
+          <h2 id="provenance-heading">Model performance</h2>
           <p class="provenance-intro">
             Reproduces the pooled XGBoost cell in <code>pooled-equity-research.ipynb</code>
             using <code>{{ provenance.model_file }}</code>.

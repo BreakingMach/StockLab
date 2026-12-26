@@ -14,7 +14,7 @@
       root.removeAttribute("data-theme");
     }
     if (themeBtn && themeLabel) {
-      themeLabel.textContent = mode === "light" ? "Theme: Light" : "Theme: Terminal Dark";
+      themeLabel.textContent = mode === "light" ? "Light" : "Dark";
       themeBtn.setAttribute("aria-pressed", mode === "light" ? "true" : "false");
     }
   }
