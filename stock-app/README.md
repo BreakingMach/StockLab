@@ -38,19 +38,22 @@ This app accepts **Yahoo Finance equity tickers only** (for example, `AAPL`, `MS
 stock-app/
 ├── app/
 │   ├── __init__.py
-│   ├── chart.py          # Responsive SVG sparkline geometry helper
+│   ├── chart.py          # Candlestick & close-only SVG geometry + summary builder
 │   ├── config.py         # Feature order, provenance metadata, disclaimers, env settings
 │   ├── errors.py         # Typed domain errors mapped to HTTP statuses
 │   ├── features.py       # Exact pooled feature pipeline & completed-bar cutoff
 │   ├── main.py           # FastAPI app, SSR HTML routes, JSON API endpoints
 │   ├── market_data.py    # Equity ticker validation, non-substitution, yfinance fetcher
 │   ├── model.py          # XGBoost JSON loader & strict schema/feature verification
-│   ├── service.py        # End-to-end prediction orchestration
+│   ├── news.py           # News retrieval (unconfigured default; opt-in GDELT DOC 2.0) & sanitizer
+│   ├── sentiment.py      # Transparent headline lexicon scorer & tentative relevance helper
+│   ├── service.py        # End-to-end prediction + news orchestration
+│   ├── xagusd.py         # Spot XAG/USD availability status & provider configuration path
 │   ├── static/
-│   │   ├── app.js        # Progressive enhancement (fetch API, theme toggle)
-│   │   └── styles.css    # Accessible light/dark responsive stylesheet
+│   │   ├── app.js        # Progressive enhancement (fetch API, theme toggle, interactive chart)
+│   │   └── styles.css    # Accessible light/dark responsive terminal stylesheet
 │   └── templates/
-│       └── index.html    # Jinja2 responsive UI
+│       └── index.html    # Jinja2 responsive terminal UI
 ├── model/
 │   └── pooled_equity_model.json
 ├── tests/
@@ -59,7 +62,9 @@ stock-app/
 │   ├── test_features_parity.py
 │   ├── test_market_data.py
 │   ├── test_model_load.py
-│   └── test_notebook.py
+│   ├── test_news_sentiment.py
+│   ├── test_notebook.py
+│   └── test_xagusd.py
 ├── pooled-equity-research.ipynb
 ├── Procfile
 ├── pytest.ini
@@ -86,6 +91,7 @@ Open `http://127.0.0.1:8000` in your browser.
 | `STOCK_APP_MODEL_PATH` | `stock-app/model/pooled_equity_model.json` | Override path to serialized XGBoost JSON model |
 | `STOCK_APP_MAX_STALENESS_DAYS` | `10` | Maximum allowed calendar days since latest completed bar |
 | `STOCK_APP_HISTORY_PERIOD` | `6mo` | History window passed to `yfinance.Ticker.history` |
+| `NEWS_PROVIDER` | unset (`unconfigured`) | Set `gdelt` to evaluate GDELT DOC 2.0 metadata (unverified live due to 1 req/5s rate-limit notice; enforces local 5s cooldown & TTL cache, with citation to `gdeltproject.org`) |
 
 ### API Endpoints
 
@@ -93,6 +99,7 @@ Open `http://127.0.0.1:8000` in your browser.
 - `POST /` — Form submission fallback (works without JavaScript)
 - `POST /api/predict` — JSON endpoint accepting `{"symbol": "AAPL"}`
 - `GET /api/provenance` — Model training provenance and 2024+ evaluation metrics
+- `GET /api/xagusd/status` — Spot `XAG/USD` availability, missing requirements, and provider options
 - `GET /health` — Health and model-loaded status check
 
 ## Running Tests
@@ -109,6 +116,8 @@ The test suite covers:
 - Synthetic mocked OHLCV candlestick chart generation, split/dividend adjustments, close-only/missing-OHLC fallbacks, and keyboard-accessible terminal markup
 - Model loading, `feature_names_in_` verification, SHA-256 parity with `../pooled_equity_model.json`, and missing/corrupt model error handling
 - Symbol validation, non-substitution rejections (`XAGUSD`, `=X`, `=F`, `^GSPC`, `-USD`), empty/missing/stale/insufficient-bar error handling, and missing-`yfinance` error handling
+- Spot `XAG/USD` unavailability/configuration checks (`test_xagusd.py`, documenting Yahoo `XAGUSD=X` 404, Stooq key requirement, CurrencyFreaks Open Rates personal/non-commercial limit, commercial API key plan requirement, and blended official-source/central-bank daily reference vs live spot distinction)
+- News policy & security checks (`test_news_sentiment.py`: unconfigured default, opt-in GDELT DOC 2.0 host/timeout/payload caps, 1-per-5s rate-limit cooldown & TTL cache, non-JSON throttling, XSS/URL sanitization, transparent headline sentiment & clause-bounded negation reversal, ambiguity/staleness, and tentative relevance)
 - FastAPI HTML + JSON routes, XSS escaping, and mandatory research disclaimer presence
 
 ## Render Deployment
@@ -125,3 +134,4 @@ This directory includes both `render.yaml` and `Procfile` for [Render](https://r
 3. **In-sample bias on the 4 training symbols:** The deployed artifact was refit on all labeled rows of those 4 symbols through `2026-12-23`.
 4. **Next-session timing nuance:** Because today's incomplete bar is excluded, the score targets the session immediately after `latest_data_date`, which may already be in progress or finished depending on exchange timezone, trading hours, and holidays.
 5. **External data dependency:** Live fetching relies on Yahoo Finance availability via `yfinance`; data may be delayed, unavailable, or rate-limited.
+6. **Spot `XAG/USD` unavailable:** No verified live or continuous market-spot `XAG/USD` data source or trained silver model is configured (`SI=F`, `SLV`, and `pooled_equity_model.json` are never substituted). CurrencyFreaks Open Rates (`currencyfreaks.com/open-rates-api`) returns one blended official-source/central-bank daily reference rate per day strictly for personal and non-commercial projects (distinct from live or continuous market spot `XAG/USD`); commercial use requires a paid API key plan.

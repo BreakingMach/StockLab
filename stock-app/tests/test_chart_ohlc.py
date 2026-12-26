@@ -209,10 +209,17 @@ def test_terminal_ui_empty_state_candlestick_svg_and_keyboard_elements() -> None
         def fetch_daily_history(self, symbol: str, *, period: str = "6mo") -> pd.DataFrame:
             return self.frame
 
+    class StubNewsFetcher:
+        def fetch_news_payload(self, symbol: str) -> tuple[str, bytes]:
+            return (
+                "https://api.gdeltproject.org/api/v2/doc/doc?query=AAPL",
+                b'{"articles": []}',
+            )
+
     now_local = pd.Timestamp.now(tz="America/New_York").normalize()
     last_completed = (now_local - pd.Timedelta(days=1)).date().isoformat()
     ohlcv = _make_synthetic_ohlcv(40, end_date=last_completed)
-    client = TestClient(create_app(fetcher=StubFetcher(ohlcv)))
+    client = TestClient(create_app(fetcher=StubFetcher(ohlcv), news_fetcher=StubNewsFetcher()))
 
     empty_resp = client.get("/")
     assert empty_resp.status_code == 200

@@ -47,9 +47,10 @@
   const loadingBanner = document.getElementById("loading-banner");
   const chartEmptyState = document.getElementById("chart-empty-state");
   const chartContent = document.getElementById("chart-content");
+  const newsPanel = document.getElementById("news-panel");
   const resultSection = document.getElementById("result-section");
 
-  if (!form || !input || !submitBtn || !statusBanner || !loadingBanner || !chartEmptyState || !chartContent || !resultSection) {
+  if (!form || !input || !submitBtn || !statusBanner || !loadingBanner || !chartEmptyState || !chartContent || !newsPanel || !resultSection) {
     return;
   }
 
@@ -85,6 +86,18 @@
     loadingBanner.classList.toggle("is-hidden", !isBusy);
   }
 
+  function sanitizeLinkUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return null;
+    const trimmed = rawUrl.trim();
+    if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
+    return null;
+  }
+
+  function formatSigned(num) {
+    const val = Number(num) || 0;
+    return (val > 0 ? "+" : "") + val.toFixed(2);
+  }
+
   function showError(code, message, detail) {
     input.setAttribute("aria-invalid", "true");
     statusBanner.classList.remove("is-hidden");
@@ -97,6 +110,7 @@
       "</p>" +
       (detail ? '<p class="status-detail">' + escapeHtml(detail) + "</p>" : "");
     resultSection.classList.add("is-hidden");
+    newsPanel.classList.add("is-hidden");
     chartContent.classList.add("is-hidden");
     chartEmptyState.classList.remove("is-hidden");
   }
@@ -531,6 +545,114 @@
       "</tr></thead><tbody>" + featRowsHtml + "</tbody></table></div></div>";
 
     resultSection.classList.remove("is-hidden");
+    renderNewsPanel(data.news);
+  }
+
+  function renderNewsPanel(nw) {
+    if (!nw) {
+      newsPanel.classList.add("is-hidden");
+      newsPanel.innerHTML = "";
+      return;
+    }
+
+    const statusBadgeClass =
+      nw.status === "ok"
+        ? "badge-info"
+        : nw.status === "stale" || nw.status === "rate_limited"
+          ? "badge-warn"
+          : "badge-neutral";
+
+    const items = nw.items || [];
+    let bodyHtml = "";
+    if (items.length > 0) {
+      const tickerHtml = items
+        .map(function (item) {
+          const safeUrl = sanitizeLinkUrl(item.url);
+          const sentLbl = escapeHtml(item.sentiment_label);
+          const linkEl = safeUrl
+            ? '<a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer" class="ticker-pill-link">' + escapeHtml(item.title) + "</a>"
+            : '<span class="ticker-pill-text">' + escapeHtml(item.title) + "</span>";
+          return (
+            '<div class="ticker-pill"><span class="sent-tag sent-' + sentLbl + '">' +
+            sentLbl + " " + escapeHtml(formatSigned(item.sentiment_score)) +
+            "</span>" + linkEl + "</div>"
+          );
+        })
+        .join("");
+
+      const totalN = items.length;
+      const posW = ((nw.positive_count * 100) / totalN).toFixed(1);
+      const neuW = ((nw.neutral_count * 100) / totalN).toFixed(1);
+      const negW = ((nw.negative_count * 100) / totalN).toFixed(1);
+
+      const listHtml = items
+        .map(function (item) {
+          const safeUrl = sanitizeLinkUrl(item.url);
+          const sentLbl = escapeHtml(item.sentiment_label);
+          const relLbl = item.relevance === "direct" ? "Direct mention" : "Feed-associated";
+          const pubTime = item.published_at
+            ? '<time class="news-time mono tabular">' + escapeHtml(item.published_at) + "</time>"
+            : "";
+          const linkTitle = safeUrl
+            ? '<a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.title) + "</a>"
+            : "<span>" + escapeHtml(item.title) + "</span>";
+          const posTerms = (item.positive_terms || []).length
+            ? "+[" + escapeHtml(item.positive_terms.join(", ")) + "] "
+            : "";
+          const negTerms = (item.negative_terms || []).length
+            ? "-[" + escapeHtml(item.negative_terms.join(", ")) + "] "
+            : "";
+          const negatedTerms = (item.negated_terms || []).length
+            ? "(negated: " + escapeHtml(item.negated_terms.join(", ")) + ")"
+            : "";
+          const termsHtml =
+            posTerms || negTerms
+              ? '<p class="news-terms mono">Matched lexicon terms: ' + posTerms + negTerms + negatedTerms + "</p>"
+              : "";
+
+          return (
+            '<li class="news-item"><div class="news-item-meta">' +
+            '<span class="sent-tag sent-' + sentLbl + '">' + sentLbl + " (" + escapeHtml(formatSigned(item.sentiment_score)) + ")</span>" +
+            '<span class="badge badge-neutral">' + relLbl + "</span>" +
+            '<span class="news-pub">' + escapeHtml(item.publisher || "Unknown publisher") + "</span>" +
+            pubTime +
+            '</div><div class="news-item-title">' + linkTitle + "</div>" + termsHtml + "</li>"
+          );
+        })
+        .join("");
+
+      bodyHtml =
+        '<div class="news-ticker-strip" role="region" aria-label="Recent headline ticker strip">' + tickerHtml + "</div>" +
+        '<div class="sentiment-summary-box">' +
+        '<div class="sentiment-summary-top"><div><span class="sent-k">Aggregate Tone</span><strong class="sent-tone">' +
+        escapeHtml(nw.overall_tone) + "</strong></div>" +
+        '<div class="sent-counts mono tabular">' +
+        '<span class="sent-tag sent-positive">Pos ' + escapeHtml(nw.positive_count) + "</span>" +
+        '<span class="sent-tag sent-neutral">Neu ' + escapeHtml(nw.neutral_count) + "</span>" +
+        '<span class="sent-tag sent-negative">Neg ' + escapeHtml(nw.negative_count) + "</span>" +
+        '<span class="sent-mean">Mean ' + escapeHtml(formatSigned(nw.mean_sentiment_score)) + "</span></div></div>" +
+        '<div class="sentiment-meter" role="img" aria-label="Positive ' + escapeHtml(nw.positive_count) + ", neutral " + escapeHtml(nw.neutral_count) + ", negative " + escapeHtml(nw.negative_count) + ' headlines">' +
+        '<div class="meter-pos" style="width:' + posW + '%"></div>' +
+        '<div class="meter-neu" style="width:' + neuW + '%"></div>' +
+        '<div class="meter-neg" style="width:' + negW + '%"></div></div>' +
+        '<p class="tentative-relevance-note"><strong>Tentative Directional Relevance:</strong> ' + escapeHtml(nw.tentative_relevance_note) + "</p>" +
+        '<p class="sentiment-method-note"><strong>Method:</strong> ' + escapeHtml(nw.method_description) + "</p>" +
+        '<p class="sentiment-method-note"><strong>Attribution:</strong> ' + escapeHtml(nw.citation_text || "") +
+        ' (<a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">gdeltproject.org</a>)</p></div>' +
+        '<ul class="news-list">' + listHtml + "</ul>";
+    } else {
+      bodyHtml =
+        '<p class="tentative-relevance-note">' + escapeHtml(nw.tentative_relevance_note) + "</p>" +
+        '<p class="sentiment-method-note"><strong>Method:</strong> ' + escapeHtml(nw.method_description) + "</p>";
+    }
+
+    newsPanel.innerHTML =
+      '<div class="news-header"><div class="news-title-group"><h2 id="news-heading">Symbol News &amp; Headline Sentiment</h2>' +
+      '<span class="badge ' + statusBadgeClass + '">Status: ' + escapeHtml(nw.status) + "</span></div>" +
+      '<span class="news-source-meta">Source: ' + escapeHtml(nw.source_name) + "</span></div>" +
+      '<p class="news-status-note">' + escapeHtml(nw.status_note) + "</p>" +
+      bodyHtml;
+    newsPanel.classList.remove("is-hidden");
   }
 
   async function submitSymbol(rawSymbol) {

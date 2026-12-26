@@ -120,7 +120,8 @@
     </div>
 
     <div class="terminal-grid">
-      <section aria-labelledby="chart-panel-heading" class="panel chart-panel">
+      <div class="main-column">
+        <section aria-labelledby="chart-panel-heading" class="panel chart-panel">
         <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
           <div class="empty-grid-art" aria-hidden="true">
             <div class="empty-grid-line"></div>
@@ -430,6 +431,123 @@
         </div>
       </section>
 
+      <section
+        id="news-panel"
+        aria-labelledby="news-heading"
+        class="panel news-panel {% if not result %}is-hidden{% endif %}"
+      >
+        {% if result and result.news %}
+          {% set nw = result.news %}
+          <div class="news-header">
+            <div class="news-title-group">
+              <h2 id="news-heading">Symbol News &amp; Headline Sentiment</h2>
+              <span class="badge {% if nw.status == 'ok' %}badge-info{% elif nw.status in ['stale', 'rate_limited'] %}badge-warn{% else %}badge-neutral{% endif %}">
+                Status: {{ nw.status }}
+              </span>
+            </div>
+            <span class="news-source-meta">Source: {{ nw.source_name }}</span>
+          </div>
+
+          <p class="news-status-note">{{ nw.status_note }}</p>
+
+          {% set news_items = nw["items"] %}
+          {% if news_items %}
+            <div class="news-ticker-strip" role="region" aria-label="Recent headline ticker strip">
+              {% for item in news_items %}
+                <div class="ticker-pill">
+                  <span class="sent-tag sent-{{ item.sentiment_label }}">
+                    {{ item.sentiment_label }} {{ "%+.2f"|format(item.sentiment_score) }}
+                  </span>
+                  {% if item.url %}
+                    <a
+                      href="{{ item.url }}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="ticker-pill-link"
+                    >{{ item.title }}</a>
+                  {% else %}
+                    <span class="ticker-pill-text">{{ item.title }}</span>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+
+            <div class="sentiment-summary-box">
+              <div class="sentiment-summary-top">
+                <div>
+                  <span class="sent-k">Aggregate Tone</span>
+                  <strong class="sent-tone">{{ nw.overall_tone | title }}</strong>
+                </div>
+                <div class="sent-counts mono tabular">
+                  <span class="sent-tag sent-positive">Pos {{ nw.positive_count }}</span>
+                  <span class="sent-tag sent-neutral">Neu {{ nw.neutral_count }}</span>
+                  <span class="sent-tag sent-negative">Neg {{ nw.negative_count }}</span>
+                  <span class="sent-mean">Mean {{ "%+.2f"|format(nw.mean_sentiment_score) }}</span>
+                </div>
+              </div>
+
+              {% set total_n = news_items | length %}
+              <div class="sentiment-meter" role="img" aria-label="Positive {{ nw.positive_count }}, neutral {{ nw.neutral_count }}, negative {{ nw.negative_count }} headlines">
+                <div class="meter-pos" style="width: {{ (nw.positive_count * 100.0 / total_n) | round(1) }}%"></div>
+                <div class="meter-neu" style="width: {{ (nw.neutral_count * 100.0 / total_n) | round(1) }}%"></div>
+                <div class="meter-neg" style="width: {{ (nw.negative_count * 100.0 / total_n) | round(1) }}%"></div>
+              </div>
+
+              <p class="tentative-relevance-note">
+                <strong>Tentative Directional Relevance:</strong> {{ nw.tentative_relevance_note }}
+              </p>
+              <p class="sentiment-method-note">
+                <strong>Method:</strong> {{ nw.method_description }}
+              </p>
+              <p class="sentiment-method-note">
+                <strong>Attribution:</strong> {{ nw.citation_text }}
+                (<a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">gdeltproject.org</a>)
+              </p>
+            </div>
+
+            <ul class="news-list">
+              {% for item in news_items %}
+                <li class="news-item">
+                  <div class="news-item-meta">
+                    <span class="sent-tag sent-{{ item.sentiment_label }}">
+                      {{ item.sentiment_label }} ({{ "%+.2f"|format(item.sentiment_score) }})
+                    </span>
+                    <span class="badge badge-neutral">
+                      {{ "Direct mention" if item.relevance == "direct" else "Feed-associated" }}
+                    </span>
+                    <span class="news-pub">{{ item.publisher }}</span>
+                    {% if item.published_at %}
+                      <time class="news-time mono tabular">{{ item.published_at }}</time>
+                    {% endif %}
+                  </div>
+                  <div class="news-item-title">
+                    {% if item.url %}
+                      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">
+                        {{ item.title }}
+                      </a>
+                    {% else %}
+                      <span>{{ item.title }}</span>
+                    {% endif %}
+                  </div>
+                  {% if item.positive_terms or item.negative_terms %}
+                    <p class="news-terms mono">
+                      Matched lexicon terms:
+                      {% if item.positive_terms %}+[{{ item.positive_terms | join(", ") }}]{% endif %}
+                      {% if item.negative_terms %}-[{{ item.negative_terms | join(", ") }}]{% endif %}
+                      {% if item.negated_terms %}(negated: {{ item.negated_terms | join(", ") }}){% endif %}
+                    </p>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="tentative-relevance-note">{{ nw.tentative_relevance_note }}</p>
+            <p class="sentiment-method-note"><strong>Method:</strong> {{ nw.method_description }}</p>
+          {% endif %}
+        {% endif %}
+      </section>
+      </div>
+
       <aside class="dock-column" aria-label="Experimental direction model and benchmark evidence">
         <section
           id="result-section"
@@ -496,6 +614,34 @@
               </div>
             </div>
           {% endif %}
+        </section>
+
+        <section id="xagusd-card" aria-labelledby="xagusd-heading" class="panel xagusd-card">
+          <div class="score-panel-top">
+            <h2 id="xagusd-heading">Spot XAG/USD Research</h2>
+            <span class="badge badge-warn">Unavailable · Config Required</span>
+          </div>
+          <p class="xagusd-reason">{{ xagusd_status.reason }}</p>
+          <p class="xagusd-policy">
+            <strong>Non-Substitution:</strong> {{ xagusd_status.non_substitution_policy }}
+          </p>
+          <details class="xagusd-details">
+            <summary>Required Configuration &amp; Provider Options</summary>
+            <ul class="xagusd-req-list">
+              {% for req in xagusd_status.requirements %}
+                <li>{{ req }}</li>
+              {% endfor %}
+            </ul>
+            <div class="xagusd-providers">
+              {% for opt in xagusd_status.provider_options %}
+                <div class="provider-row">
+                  <strong>{{ opt.name }}</strong>
+                  <span class="mono">{{ opt.env_var }} · {{ opt.host }}</span>
+                  <p>{{ opt.notes }}</p>
+                </div>
+              {% endfor %}
+            </div>
+          </details>
         </section>
 
         <section aria-labelledby="provenance-heading" class="panel provenance-card">

@@ -27,7 +27,9 @@ from app.config import (
 from app.errors import AppError
 from app.market_data import HistoryFetcher, YFinanceHistoryFetcher
 from app.model import DirectionModel
+from app.news import NewsFetcher, NewsService
 from app.service import PredictionResult, PredictionService
+from app.xagusd import inspect_xagusd_status
 
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = APP_DIR / "templates"
@@ -51,6 +53,7 @@ def _base_template_context(request: Request) -> dict[str, Any]:
         "non_substitution_notice": NON_SUBSTITUTION_NOTICE,
         "provenance": MODEL_PROVENANCE,
         "feature_columns": FEATURE_COLUMNS,
+        "xagusd_status": inspect_xagusd_status().to_api_dict(),
     }
 
 
@@ -75,6 +78,7 @@ def create_app(
     settings: Settings | None = None,
     model: DirectionModel | None = None,
     fetcher: HistoryFetcher | None = None,
+    news_fetcher: NewsFetcher | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI research application."""
     resolved_settings = settings or get_settings()
@@ -83,6 +87,7 @@ def create_app(
     service = PredictionService(
         model=loaded_model,
         fetcher=resolved_fetcher,
+        news_service=NewsService(fetcher=news_fetcher),
         history_period=resolved_settings.history_period,
         max_staleness_days=resolved_settings.max_staleness_days,
     )
@@ -135,6 +140,11 @@ def create_app(
     def api_provenance() -> dict[str, Any]:
         """Return model provenance, evaluation metrics, and research limitations."""
         return dict(MODEL_PROVENANCE)
+
+    @app.get("/api/xagusd/status")
+    def api_xagusd_status() -> dict[str, Any]:
+        """Return spot XAG/USD availability and configuration requirements."""
+        return inspect_xagusd_status().to_api_dict()
 
     @app.post("/api/predict")
     def api_predict(payload: PredictRequest) -> JSONResponse:

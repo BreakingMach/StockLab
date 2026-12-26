@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.config import FEATURE_COLUMNS
 from app.errors import DataProviderError, SymbolNotFoundError
 from app.main import create_app
+from app.news import NewsFetchError, build_gdelt_doc_url
 
 
 class FakeHistoryFetcher:
@@ -23,6 +26,36 @@ class FakeHistoryFetcher:
         if symbol not in self.frames:
             raise SymbolNotFoundError(f"No data for {symbol}")
         return self.frames[symbol]
+
+
+class FakeNewsFetcher:
+    """Deterministic in-memory GDELT-shaped JSON stub for HTTP/UI tests."""
+
+    def fetch_news_payload(self, symbol: str) -> tuple[str, bytes]:
+        import json
+
+        if symbol == "CLOSEONLY":
+            raise NewsFetchError("rate_limited", "Simulated HTTP 429 rate limit")
+        pub = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        raw = json.dumps(
+            {
+                "articles": [
+                    {
+                        "title": f"{symbol} posts strong profit growth in quarterly update",
+                        "url": "https://www.reuters.com/news/sample-1.html",
+                        "seendate": pub,
+                        "domain": "reuters.com",
+                    },
+                    {
+                        "title": "Market waits for central bank remarks",
+                        "url": "javascript:alert(1)",
+                        "seendate": pub,
+                        "domain": "example.com",
+                    },
+                ]
+            }
+        ).encode("utf-8")
+        return build_gdelt_doc_url(symbol), raw
 
 
 def _build_recent_frame(
@@ -80,7 +113,7 @@ def _make_test_client() -> tuple[TestClient, str]:
         "STALECO": stale_df,
         "EMPTYCO": pd.DataFrame(),
     }
-    app = create_app(fetcher=FakeHistoryFetcher(frames))
+    app = create_app(fetcher=FakeHistoryFetcher(frames), news_fetcher=FakeNewsFetcher())
     return TestClient(app), aapl_latest
 
 
@@ -150,10 +183,14 @@ def test_api_predict_success_and_cohort_labels() -> None:
     assert "51.35%" in data["generalization_warning"]
     assert data["chart"]["bars_count"] == 45
     assert data["chart"]["mode"] == "candlestick"
+    assert data["news"]["status"] == "ok"
+    assert data["news"]["positive_count"] == 1
+    assert data["news"]["items"][1]["url"] is None
 
     res_closeonly = client.post("/api/predict", json={"symbol": "CLOSEONLY"})
     assert res_closeonly.status_code == 200
     assert res_closeonly.json()["chart"]["mode"] == "close_only"
+    assert res_closeonly.json()["news"]["status"] == "rate_limited"
 
     res_msft = client.post("/api/predict", json={"symbol": "MSFT"})
     assert res_msft.status_code == 200
@@ -169,6 +206,8 @@ def test_ssr_post_form_and_query_string_and_xss_escaping() -> None:
     assert "Experimental Next-Session Score" in res_post.text
     assert "Uncalibrated · Not Trading Advice" in res_post.text
     assert "Next-session adjusted close return &gt; 0" in res_post.text
+    assert "Symbol News &amp; Headline Sentiment" in res_post.text
+    assert "Tentative Directional Relevance" in res_post.text
     assert "<svg" in res_post.text
 
     res_xag = client.get("/?symbol=XAGUSD")
