@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from app.chart import build_sparkline_geometry
+from app.chart import build_terminal_chart_payload
 from app.config import (
     DISCLAIMER_HEADLINE,
     DISCLAIMER_SCORE_LABEL,
@@ -55,10 +55,18 @@ def _base_template_context(request: Request) -> dict[str, Any]:
 
 
 def _result_payload_for_view(result: PredictionResult) -> dict[str, Any]:
-    """Attach SVG sparkline geometry to the prediction payload."""
+    """Attach candlestick / close-only chart payload and formatting to response."""
     payload = result.to_api_dict()
     payload["latest_adjusted_close_formatted"] = result.latest_adjusted_close_formatted
-    payload["chart"] = build_sparkline_geometry(result.recent_series)
+    payload["chart"] = build_terminal_chart_payload(
+        symbol=result.symbol,
+        latest_date=result.latest_data_date,
+        recent_series=result.recent_series,
+        ohlc_bars=result.ohlc_bars,
+        ohlc_available=result.ohlc_available,
+        skipped_ohlc_bars=result.skipped_ohlc_bars,
+        has_volume=result.has_volume,
+    )
     return payload
 
 

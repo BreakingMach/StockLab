@@ -15,7 +15,7 @@ from app.config import (
     NON_SUBSTITUTION_NOTICE,
     TRAIN_SYMBOLS,
 )
-from app.features import PricePoint, prepare_latest_inference_row
+from app.features import OhlcBar, PricePoint, prepare_latest_inference_row
 from app.market_data import HistoryFetcher, validate_equity_symbol
 from app.model import DirectionModel
 
@@ -54,6 +54,10 @@ class PredictionResult:
     non_substitution_notice: str
     features: tuple[FeatureReading, ...]
     recent_series: tuple[PricePoint, ...]
+    ohlc_bars: tuple[OhlcBar, ...]
+    ohlc_available: bool
+    skipped_ohlc_bars: int
+    has_volume: bool
 
     def to_api_dict(self) -> dict[str, object]:
         """Serialize prediction response into a clean JSON-ready dictionary."""
@@ -172,4 +176,8 @@ class PredictionService:
             non_substitution_notice=NON_SUBSTITUTION_NOTICE,
             features=readings,
             recent_series=feat_result.recent_series,
+            ohlc_bars=feat_result.ohlc_bars,
+            ohlc_available=feat_result.ohlc_available,
+            skipped_ohlc_bars=feat_result.skipped_ohlc_bars,
+            has_volume=feat_result.has_volume,
         )

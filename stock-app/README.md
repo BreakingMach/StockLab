@@ -55,6 +55,7 @@ stock-app/
 │   └── pooled_equity_model.json
 ├── tests/
 │   ├── test_api_ui.py
+│   ├── test_chart_ohlc.py
 │   ├── test_features_parity.py
 │   ├── test_market_data.py
 │   ├── test_model_load.py
@@ -104,17 +105,18 @@ pytest
 
 The test suite covers:
 - Exact feature-order, calculation, and target parity against `pooled-equity-research-draft.ipynb`
-- Strict no-lookahead verification across timezones (perturbing today's excluded bar leaves features and predictions unchanged)
+- Strict no-lookahead verification across timezones (perturbing today's excluded bar leaves features, OHLC bars, and predictions unchanged)
+- Synthetic mocked OHLCV candlestick chart generation, split/dividend adjustments, close-only/missing-OHLC fallbacks, and keyboard-accessible terminal markup
 - Model loading, `feature_names_in_` verification, SHA-256 parity with `../pooled_equity_model.json`, and missing/corrupt model error handling
 - Symbol validation, non-substitution rejections (`XAGUSD`, `=X`, `=F`, `^GSPC`, `-USD`), empty/missing/stale/insufficient-bar error handling, and missing-`yfinance` error handling
 - FastAPI HTML + JSON routes, XSS escaping, and mandatory research disclaimer presence
 
 ## Render Deployment
 
-This directory includes both `render.yaml` and `Procfile` for [Render](https://render.com):
+This directory includes both `render.yaml` and `Procfile` for [Render](https://render.com), configured with restricted-default Uvicorn (no `--proxy-headers` or `--forwarded-allow-ips="*"` trust, as templates use root-relative `/static/...` URLs):
 
-- **If deploying `stock-app/` as the repository root:** Render detects `render.yaml` directly (`pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"`, health check `/health`).
-- **If deploying from a parent repository containing `stock-app/`:** Create a Python Web Service with **Root Directory** set to `stock-app`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"`, and Health Check Path `/health`.
+- **If deploying `stock-app/` as the repository root:** Render detects `render.yaml` directly (`pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`).
+- **If deploying from a parent repository containing `stock-app/`:** Create a Python Web Service with **Root Directory** set to `stock-app`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and Health Check Path `/health`.
 
 ## Limitations
 

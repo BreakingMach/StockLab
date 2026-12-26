@@ -10,7 +10,7 @@ import pandas as pd
 from app.config import (
     DEFAULT_MAX_STALENESS_DAYS,
     FEATURE_COLUMNS,
-    MAX_SPARKLINE_BARS,
+    MAX_CHART_BARS,
     MIN_COMPLETED_BARS,
 )
 from app.errors import InsufficientDataError, StaleDataError
@@ -25,6 +25,21 @@ class PricePoint:
 
 
 @dataclass(frozen=True)
+class OhlcBar:
+    """Single completed daily adjusted OHLCV bar with model moving-average context."""
+
+    date: str
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float | None
+    change_pct: float | None
+    ma_5: float | None
+    ma_20: float | None
+
+
+@dataclass(frozen=True)
 class InferenceFeatureResult:
     """Validated latest completed-bar features and chart context for scoring."""
 
@@ -36,6 +51,10 @@ class InferenceFeatureResult:
     excluded_today_bars_count: int
     age_days: int
     recent_series: tuple[PricePoint, ...]
+    ohlc_bars: tuple[OhlcBar, ...]
+    ohlc_available: bool
+    skipped_ohlc_bars: int
+    has_volume: bool
 
 
 def _resolve_cutoff(index: pd.DatetimeIndex, as_of: pd.Timestamp | None) -> pd.Timestamp:
@@ -124,6 +143,92 @@ def compute_training_target(close: pd.Series) -> pd.DataFrame:
     )
 
 
+def _optional_float(val: object) -> float | None:
+    """Return finite float or None."""
+    try:
+        num = float(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return num if np.isfinite(num) else None
+
+
+def _extract_completed_ohlc_bars(
+    completed: pd.DataFrame,
+    close: pd.Series,
+    ret_1: pd.Series,
+    ma_5: pd.Series,
+    ma_20: pd.Series,
+) -> tuple[tuple[OhlcBar, ...], bool, int, bool]:
+    """Extract validated completed OHLCV bars without inventing missing prices."""
+    if not {"Open", "High", "Low"}.issubset(completed.columns):
+        return (), False, 0, False
+
+    tail_len = min(len(completed), MAX_CHART_BARS)
+    start_pos = len(completed) - tail_len
+    open_s = pd.to_numeric(completed["Open"], errors="coerce").astype(float)
+    high_s = pd.to_numeric(completed["High"], errors="coerce").astype(float)
+    low_s = pd.to_numeric(completed["Low"], errors="coerce").astype(float)
+    vol_s = (
+        pd.to_numeric(completed["Volume"], errors="coerce").astype(float)
+        if "Volume" in completed.columns
+        else None
+    )
+
+    bars: list[OhlcBar] = []
+    skipped = 0
+    any_volume = False
+
+    for pos in range(start_pos, len(completed)):
+        o = float(open_s.iloc[pos])
+        h = float(high_s.iloc[pos])
+        low_v = float(low_s.iloc[pos])
+        c = float(close.iloc[pos])
+
+        if not (
+            np.isfinite(o)
+            and np.isfinite(h)
+            and np.isfinite(low_v)
+            and np.isfinite(c)
+            and o > 0.0
+            and h > 0.0
+            and low_v > 0.0
+            and c > 0.0
+        ):
+            skipped += 1
+            continue
+
+        scale_tol = 1e-6 * max(h, o, c, 1.0)
+        if h < low_v - scale_tol or h < max(o, c) - scale_tol or low_v > min(o, c) + scale_tol:
+            skipped += 1
+            continue
+
+        vol_val: float | None = None
+        if vol_s is not None:
+            raw_vol = float(vol_s.iloc[pos])
+            if np.isfinite(raw_vol) and raw_vol >= 0.0:
+                vol_val = raw_vol
+                if raw_vol > 0.0:
+                    any_volume = True
+
+        bars.append(
+            OhlcBar(
+                date=completed.index[pos].date().isoformat(),
+                open=o,
+                high=max(o, h, low_v, c),
+                low=min(o, h, low_v, c),
+                close=c,
+                volume=vol_val,
+                change_pct=_optional_float(ret_1.iloc[pos]),
+                ma_5=_optional_float(ma_5.iloc[pos]),
+                ma_20=_optional_float(ma_20.iloc[pos]),
+            )
+        )
+
+    if len(bars) < 2:
+        return (), False, skipped, False
+    return tuple(bars), True, skipped, any_volume
+
+
 def prepare_latest_inference_row(
     prices: pd.DataFrame,
     *,
@@ -152,6 +257,7 @@ def prepare_latest_inference_row(
         raise InsufficientDataError(
             f"Returned 'Close' values for {symbol} could not be parsed as numeric prices."
         ) from exc
+
     features = compute_pooled_features(close)
     latest_row = features[list(FEATURE_COLUMNS)].tail(1)
     latest_close = float(close.iloc[-1])
@@ -179,11 +285,21 @@ def prepare_latest_inference_row(
         col: float(latest_row[col].iloc[0]) for col in FEATURE_COLUMNS
     }
 
-    tail_close = close.dropna().tail(MAX_SPARKLINE_BARS)
+    tail_close = close.dropna().tail(MAX_CHART_BARS)
     recent_series = tuple(
         PricePoint(date=idx.date().isoformat(), close=float(val))
         for idx, val in tail_close.items()
         if np.isfinite(val)
+    )
+
+    ma_5_series = close.rolling(5).mean()
+    ma_20_series = close.rolling(20).mean()
+    ohlc_bars, ohlc_available, skipped_ohlc, has_volume = _extract_completed_ohlc_bars(
+        completed,
+        close,
+        features["return_1"],
+        ma_5_series,
+        ma_20_series,
     )
 
     return InferenceFeatureResult(
@@ -195,4 +311,8 @@ def prepare_latest_inference_row(
         excluded_today_bars_count=excluded_count,
         age_days=age_days,
         recent_series=recent_series,
+        ohlc_bars=ohlc_bars,
+        ohlc_available=ohlc_available,
+        skipped_ohlc_bars=skipped_ohlc,
+        has_volume=has_volume,
     )

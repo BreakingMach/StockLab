@@ -31,27 +31,51 @@ def _build_recent_frame(
     tz: str = "America/New_York",
     include_today: bool = True,
     days_ago_offset: int = 1,
+    include_ohlc: bool = True,
 ) -> tuple[pd.DataFrame, str]:
     now_local = pd.Timestamp.now(tz=tz).normalize()
     last_completed = now_local - pd.Timedelta(days=days_ago_offset)
     dates = pd.bdate_range(end=last_completed, periods=n_completed, tz=tz)
     closes = [150.0 + i * 0.5 + ((i % 4) - 1.5) * 0.9 for i in range(len(dates))]
-    df = pd.DataFrame({"Close": closes}, index=dates)
+    if include_ohlc:
+        opens = [c * (1.0 + (0.004 if idx % 2 else -0.005)) for idx, c in enumerate(closes)]
+        highs = [max(o, c) * 1.007 for o, c in zip(opens, closes)]
+        lows = [min(o, c) * 0.993 for o, c in zip(opens, closes)]
+        vols = [20_000_000.0 + idx * 100_000.0 for idx in range(len(closes))]
+        df = pd.DataFrame(
+            {"Open": opens, "High": highs, "Low": lows, "Close": closes, "Volume": vols},
+            index=dates,
+        )
+    else:
+        df = pd.DataFrame({"Close": closes}, index=dates)
     expected_latest_date = dates[-1].date().isoformat()
     if include_today:
-        today_bar = pd.DataFrame({"Close": [9999.0]}, index=pd.DatetimeIndex([now_local]))
+        today_data = (
+            {
+                "Open": [9990.0],
+                "High": [9999.0],
+                "Low": [9980.0],
+                "Close": [9999.0],
+                "Volume": [1_000_000.0],
+            }
+            if include_ohlc
+            else {"Close": [9999.0]}
+        )
+        today_bar = pd.DataFrame(today_data, index=pd.DatetimeIndex([now_local]))
         df = pd.concat([df, today_bar])
     return df, expected_latest_date
 
 
 def _make_test_client() -> tuple[TestClient, str]:
-    aapl_df, aapl_latest = _build_recent_frame(45, include_today=True)
-    msft_df, _ = _build_recent_frame(45, include_today=False)
+    aapl_df, aapl_latest = _build_recent_frame(45, include_today=True, include_ohlc=True)
+    msft_df, _ = _build_recent_frame(45, include_today=False, include_ohlc=True)
+    closeonly_df, _ = _build_recent_frame(30, include_today=False, include_ohlc=False)
     short_df, _ = _build_recent_frame(12, include_today=False)
     stale_df, _ = _build_recent_frame(30, include_today=False, days_ago_offset=20)
     frames = {
         "AAPL": aapl_df,
         "MSFT": msft_df,
+        "CLOSEONLY": closeonly_df,
         "SHORTCO": short_df,
         "STALECO": stale_df,
         "EMPTYCO": pd.DataFrame(),
@@ -125,6 +149,11 @@ def test_api_predict_success_and_cohort_labels() -> None:
     assert "50.0% vs 51.38%" in data["generalization_warning"]
     assert "51.35%" in data["generalization_warning"]
     assert data["chart"]["bars_count"] == 45
+    assert data["chart"]["mode"] == "candlestick"
+
+    res_closeonly = client.post("/api/predict", json={"symbol": "CLOSEONLY"})
+    assert res_closeonly.status_code == 200
+    assert res_closeonly.json()["chart"]["mode"] == "close_only"
 
     res_msft = client.post("/api/predict", json={"symbol": "MSFT"})
     assert res_msft.status_code == 200
@@ -137,7 +166,8 @@ def test_ssr_post_form_and_query_string_and_xss_escaping() -> None:
     res_post = client.post("/", data={"symbol": "MSFT"})
     assert res_post.status_code == 200
     assert "MSFT" in res_post.text
-    assert "Uncalibrated Experimental Score" in res_post.text
+    assert "Experimental Next-Session Score" in res_post.text
+    assert "Uncalibrated · Not Trading Advice" in res_post.text
     assert "Next-session adjusted close return &gt; 0" in res_post.text
     assert "<svg" in res_post.text
 
@@ -239,8 +269,9 @@ def test_render_config_paths_and_dependency_constraints() -> None:
     svc = render_cfg["services"][0]
     assert svc["runtime"] == "python"
     assert svc["buildCommand"] == "pip install -r requirements.txt"
-    assert "--proxy-headers" in svc["startCommand"]
-    assert "uvicorn app.main:app" in svc["startCommand"]
+    assert svc["startCommand"] == "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    assert "--proxy-headers" not in svc["startCommand"]
+    assert "--forwarded-allow-ips" not in svc["startCommand"]
     assert svc["healthCheckPath"] == "/health"
 
     procfile = (app_root / "Procfile").read_text(encoding="utf-8").strip()

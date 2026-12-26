@@ -1,46 +1,40 @@
-/* Progressive enhancement for theme toggling, quick symbol chips, and live /api/predict requests. */
+/* Interactive TradingView-style terminal controls, candlestick SVG rendering, and keyboard navigation. */
 (function () {
   "use strict";
 
-  const THEME_STORAGE_KEY = "stock_research_theme";
+  const THEME_STORAGE_KEY = "stock_terminal_theme";
   const themeBtn = document.getElementById("theme-toggle");
   const themeLabel = document.getElementById("theme-toggle-label");
 
   function applyTheme(mode) {
     const root = document.documentElement;
-    if (mode === "dark" || mode === "light") {
-      root.setAttribute("data-theme", mode);
+    if (mode === "light") {
+      root.setAttribute("data-theme", "light");
     } else {
       root.removeAttribute("data-theme");
     }
     if (themeBtn && themeLabel) {
-      const labelText =
-        mode === "dark" ? "Theme: Dark" : mode === "light" ? "Theme: Light" : "Theme: Auto";
-      themeLabel.textContent = labelText;
-      themeBtn.setAttribute("aria-pressed", mode === "dark" ? "true" : "false");
+      themeLabel.textContent = mode === "light" ? "Theme: Light" : "Theme: Terminal Dark";
+      themeBtn.setAttribute("aria-pressed", mode === "light" ? "true" : "false");
     }
   }
 
-  let savedTheme = "auto";
+  let savedTheme = "dark";
   try {
-    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "auto";
+    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
   } catch (_err) {
-    savedTheme = "auto";
+    savedTheme = "dark";
   }
   applyTheme(savedTheme);
 
   if (themeBtn) {
     themeBtn.addEventListener("click", function () {
-      const current = document.documentElement.getAttribute("data-theme") || "auto";
-      const next = current === "auto" ? "dark" : current === "dark" ? "light" : "auto";
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
+      const next = isLight ? "dark" : "light";
       try {
-        if (next === "auto") {
-          localStorage.removeItem(THEME_STORAGE_KEY);
-        } else {
-          localStorage.setItem(THEME_STORAGE_KEY, next);
-        }
+        localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch (_err) {
-        // Ignore storage errors in restricted environments.
+        // Ignore storage restrictions.
       }
       applyTheme(next);
     });
@@ -51,11 +45,23 @@
   const submitBtn = document.getElementById("submit-btn");
   const statusBanner = document.getElementById("status-banner");
   const loadingBanner = document.getElementById("loading-banner");
+  const chartEmptyState = document.getElementById("chart-empty-state");
+  const chartContent = document.getElementById("chart-content");
   const resultSection = document.getElementById("result-section");
 
-  if (!form || !input || !submitBtn || !statusBanner || !loadingBanner || !resultSection) {
+  if (!form || !input || !submitBtn || !statusBanner || !loadingBanner || !chartEmptyState || !chartContent || !resultSection) {
     return;
   }
+
+  const state = {
+    payload: null,
+    range: "63",
+    showMa5: true,
+    showMa20: true,
+    showVol: true,
+    activeIndex: -1,
+    visibleBars: [],
+  };
 
   function escapeHtml(value) {
     return String(value)
@@ -66,6 +72,13 @@
       .replace(/'/g, "&#39;");
   }
 
+  function formatPrice(num) {
+    return Number(num).toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
   function setBusy(isBusy) {
     submitBtn.disabled = isBusy;
     submitBtn.setAttribute("aria-busy", isBusy ? "true" : "false");
@@ -74,182 +87,448 @@
 
   function showError(code, message, detail) {
     input.setAttribute("aria-invalid", "true");
-    resultSection.classList.add("is-hidden");
-    resultSection.innerHTML = "";
     statusBanner.classList.remove("is-hidden");
     statusBanner.innerHTML =
       '<div class="status-badge">Error: ' +
       escapeHtml(code || "request_error") +
       "</div>" +
       '<p class="status-message">' +
-      escapeHtml(message || "Unable to score this symbol.") +
+      escapeHtml(message || "Unable to fetch or score this ticker.") +
       "</p>" +
       (detail ? '<p class="status-detail">' + escapeHtml(detail) + "</p>" : "");
+    resultSection.classList.add("is-hidden");
+    chartContent.classList.add("is-hidden");
+    chartEmptyState.classList.remove("is-hidden");
+  }
+
+  function getVisibleBars(chart) {
+    const all = chart.bars || [];
+    if (state.range === "all") {
+      return all;
+    }
+    const count = Number.parseInt(state.range, 10);
+    if (Number.isFinite(count) && count > 0 && all.length > count) {
+      return all.slice(all.length - count);
+    }
+    return all;
+  }
+
+  function updateLegendAndAnnouncement(bar, announce) {
+    const legend = document.getElementById("ohlc-legend");
+    const srStatus = document.getElementById("chart-sr-status");
+    if (!legend || !bar) {
+      return;
+    }
+    if (state.payload && state.payload.chart && state.payload.chart.mode === "candlestick") {
+      const chgClass = (bar.change_pct || 0) >= 0 ? "leg-up" : "leg-down";
+      legend.innerHTML =
+        '<span class="leg-item"><strong>' + escapeHtml(bar.date) + "</strong></span>" +
+        '<span class="leg-item">O <strong>' + escapeHtml(bar.open_fmt) + "</strong></span>" +
+        '<span class="leg-item">H <strong>' + escapeHtml(bar.high_fmt) + "</strong></span>" +
+        '<span class="leg-item">L <strong>' + escapeHtml(bar.low_fmt) + "</strong></span>" +
+        '<span class="leg-item">C <strong class="' + chgClass + '">' + escapeHtml(bar.close_fmt) + "</strong></span>" +
+        '<span class="leg-item">Chg <strong class="' + chgClass + '">' + escapeHtml(bar.change_fmt) + "</strong></span>" +
+        '<span class="leg-item">Vol <strong>' + escapeHtml(bar.volume_fmt) + "</strong></span>" +
+        '<span class="leg-item leg-ma5">MA5 <strong>' + escapeHtml(bar.ma_5_fmt) + "</strong></span>" +
+        '<span class="leg-item leg-ma20">MA20 <strong>' + escapeHtml(bar.ma_20_fmt) + "</strong></span>";
+      if (announce && srStatus) {
+        srStatus.textContent =
+          bar.date +
+          ": Open " + bar.open_fmt +
+          ", High " + bar.high_fmt +
+          ", Low " + bar.low_fmt +
+          ", Close " + bar.close_fmt +
+          ", Change " + bar.change_fmt +
+          ", Volume " + bar.volume_fmt;
+      }
+    } else {
+      legend.innerHTML =
+        '<span class="leg-item"><strong>' + escapeHtml(bar.date) + "</strong></span>" +
+        '<span class="leg-item">Adjusted Close <strong>' + escapeHtml(bar.close_fmt) + "</strong></span>";
+      if (announce && srStatus) {
+        srStatus.textContent = bar.date + ": Adjusted Close " + bar.close_fmt;
+      }
+    }
+  }
+
+  function renderInteractiveChart() {
+    const viewport = document.getElementById("chart-viewport");
+    if (!viewport || !state.payload || !state.payload.chart) {
+      return;
+    }
+    const chart = state.payload.chart;
+    const bars = getVisibleBars(chart);
+    state.visibleBars = bars;
+    if (bars.length < 2) {
+      return;
+    }
+    if (state.activeIndex < 0 || state.activeIndex >= bars.length) {
+      state.activeIndex = bars.length - 1;
+    }
+
+    const width = 860;
+    const height = 380;
+    const padLeft = 12;
+    const padRight = 76;
+    const padTop = 16;
+    const padBottom = 28;
+    const hasVol = chart.mode === "candlestick" && chart.has_volume && state.showVol;
+    const volHeight = hasVol ? 68 : 0;
+    const volGap = hasVol ? 14 : 0;
+    const priceTop = padTop;
+    const priceHeight = height - padTop - padBottom - volHeight - volGap;
+    const priceBottom = priceTop + priceHeight;
+    const volTop = priceBottom + volGap;
+    const volBottom = volTop + volHeight;
+    const plotRight = width - padRight;
+    const usableW = plotRight - padLeft;
+    const n = bars.length;
+    const stepX = usableW / n;
+    const bodyW = Math.max(2, Math.min(12, stepX * 0.64));
+
+    const vals = [];
+    bars.forEach(function (b) {
+      if (chart.mode === "candlestick") {
+        vals.push(b.high, b.low);
+        if (state.showMa5 && b.ma_5 !== null && b.ma_5 !== undefined) vals.push(b.ma_5);
+        if (state.showMa20 && b.ma_20 !== null && b.ma_20 !== undefined) vals.push(b.ma_20);
+      } else {
+        vals.push(b.close);
+      }
+    });
+    const rawMin = Math.min.apply(null, vals);
+    const rawMax = Math.max.apply(null, vals);
+    const rawSpan = rawMax - rawMin;
+    const padVal = rawSpan > 1e-12 ? rawSpan * 0.06 : Math.max(rawMax * 0.02, 1);
+    const yMin = rawMin - padVal;
+    const yMax = rawMax + padVal;
+    const ySpan = yMax - yMin;
+
+    function p2y(p) {
+      return Number((priceTop + (1 - (p - yMin) / ySpan) * priceHeight).toFixed(2));
+    }
+
+    let maxVol = 0;
+    if (hasVol) {
+      bars.forEach(function (b) {
+        if (b.volume && b.volume > maxVol) maxVol = b.volume;
+      });
+    }
+
+    const parts = [];
+    parts.push(
+      '<svg id="terminal-svg" viewBox="0 0 ' + width + " " + height + '" class="terminal-svg" role="img" ' +
+      'aria-label="' + escapeHtml(chart.symbol) + ' historical daily chart through ' + escapeHtml(chart.latest_completed_bar) + '">'
+    );
+    parts.push("<title>" + escapeHtml(chart.symbol) + " historical daily chart</title>");
+
+    for (let i = 0; i < 5; i++) {
+      const frac = i / 4;
+      const tickVal = yMax - frac * ySpan;
+      const yPos = Number((priceTop + frac * priceHeight).toFixed(2));
+      parts.push('<line class="chart-grid-line" x1="' + padLeft + '" y1="' + yPos + '" x2="' + plotRight + '" y2="' + yPos + '" />');
+      parts.push('<text class="chart-axis-text" x="' + (plotRight + 8) + '" y="' + (yPos + 4) + '">' + escapeHtml(formatPrice(tickVal)) + "</text>");
+    }
+
+    if (hasVol) {
+      parts.push('<line class="chart-pane-divider" x1="' + padLeft + '" y1="' + (volTop - 6) + '" x2="' + plotRight + '" y2="' + (volTop - 6) + '" />');
+    }
+
+    const ma5Pts = [];
+    const ma20Pts = [];
+    const closePts = [];
+    const centers = [];
+
+    bars.forEach(function (b, idx) {
+      const cx = Number((padLeft + (idx + 0.5) * stepX).toFixed(2));
+      centers.push(cx);
+
+      if (chart.mode === "candlestick") {
+        const yO = p2y(b.open);
+        const yC = p2y(b.close);
+        const yH = p2y(b.high);
+        const yL = p2y(b.low);
+        const isUp = b.close >= b.open;
+        const rectY = Number(Math.min(yO, yC).toFixed(2));
+        const rectH = Number(Math.max(1.5, Math.abs(yC - yO)).toFixed(2));
+        const xLeft = Number((cx - bodyW / 2).toFixed(2));
+
+        if (hasVol && b.volume !== null && b.volume !== undefined && maxVol > 0) {
+          const vh = Number(Math.max(1, (b.volume / maxVol) * volHeight).toFixed(2));
+          const vy = Number((volBottom - vh).toFixed(2));
+          parts.push('<rect class="' + (isUp ? "vol-up" : "vol-down") + '" x="' + xLeft + '" y="' + vy + '" width="' + bodyW.toFixed(2) + '" height="' + vh + '" />');
+        }
+
+        parts.push('<line class="' + (isUp ? "wick-up" : "wick-down") + '" x1="' + cx + '" y1="' + yH + '" x2="' + cx + '" y2="' + yL + '" />');
+        parts.push('<rect class="' + (isUp ? "body-up" : "body-down") + '" x="' + xLeft + '" y="' + rectY + '" width="' + bodyW.toFixed(2) + '" height="' + rectH + '" />');
+
+        if (state.showMa5 && b.ma_5 !== null && b.ma_5 !== undefined) {
+          ma5Pts.push(cx + "," + p2y(b.ma_5));
+        }
+        if (state.showMa20 && b.ma_20 !== null && b.ma_20 !== undefined) {
+          ma20Pts.push(cx + "," + p2y(b.ma_20));
+        }
+      } else {
+        closePts.push(cx + "," + p2y(b.close));
+      }
+    });
+
+    if (chart.mode === "candlestick") {
+      if (state.showMa20 && ma20Pts.length >= 2) {
+        parts.push('<polyline class="ma20-line" points="' + ma20Pts.join(" ") + '" />');
+      }
+      if (state.showMa5 && ma5Pts.length >= 2) {
+        parts.push('<polyline class="ma5-line" points="' + ma5Pts.join(" ") + '" />');
+      }
+    } else if (closePts.length >= 2) {
+      parts.push('<polyline class="spark-line" points="' + closePts.join(" ") + '" />');
+    }
+
+    const lastBar = bars[bars.length - 1];
+    const lastY = p2y(lastBar.close);
+    const lastIsUp = chart.mode === "candlestick" ? lastBar.close >= lastBar.open : true;
+    parts.push('<line class="last-price-line ' + (lastIsUp ? "is-up" : "is-down") + '" x1="' + padLeft + '" y1="' + lastY + '" x2="' + plotRight + '" y2="' + lastY + '" />');
+    parts.push('<rect class="last-price-tag ' + (lastIsUp ? "is-up" : "is-down") + '" x="' + (plotRight + 2) + '" y="' + (lastY - 10) + '" width="70" height="20" rx="3" />');
+    parts.push('<text class="last-price-text" x="' + (plotRight + 37) + '" y="' + (lastY + 4) + '" text-anchor="middle">' + escapeHtml(formatPrice(lastBar.close)) + "</text>");
+
+    const tickSet = [0, Math.floor((n - 1) / 4), Math.floor((n - 1) / 2), Math.floor((3 * (n - 1)) / 4), n - 1];
+    const uniqueTicks = Array.from(new Set(tickSet)).sort(function (a, b) { return a - b; });
+    uniqueTicks.forEach(function (ti) {
+      const anchor = ti === 0 ? "start" : ti === n - 1 ? "end" : "middle";
+      const lbl = bars[ti].date.length === 10 ? bars[ti].date.slice(5) : bars[ti].date;
+      parts.push('<text class="chart-axis-text" x="' + centers[ti] + '" y="' + (height - 6) + '" text-anchor="' + anchor + '">' + escapeHtml(lbl) + "</text>");
+    });
+
+    const activeBar = bars[state.activeIndex];
+    const activeCx = centers[state.activeIndex];
+    const activeCy = p2y(activeBar.close);
+    parts.push('<line class="crosshair-line" x1="' + activeCx + '" y1="' + priceTop + '" x2="' + activeCx + '" y2="' + (hasVol ? volBottom : priceBottom) + '" />');
+    parts.push('<line class="crosshair-line" x1="' + padLeft + '" y1="' + activeCy + '" x2="' + plotRight + '" y2="' + activeCy + '" />');
+    parts.push('<circle class="crosshair-marker" cx="' + activeCx + '" cy="' + activeCy + '" r="4" />');
+    parts.push("</svg>");
+
+    viewport.innerHTML = parts.join("");
+    updateLegendAndAnnouncement(activeBar, false);
+
+    viewport.onmousemove = function (ev) {
+      const rect = viewport.getBoundingClientRect();
+      if (!rect.width) return;
+      const svgX = ((ev.clientX - rect.left) / rect.width) * width;
+      const rawIdx = Math.floor((svgX - padLeft) / stepX);
+      const idx = Math.max(0, Math.min(bars.length - 1, rawIdx));
+      if (idx !== state.activeIndex) {
+        state.activeIndex = idx;
+        renderInteractiveChart();
+        updateLegendAndAnnouncement(bars[idx], false);
+      }
+    };
+  }
+
+  function bindChartControls() {
+    const viewport = document.getElementById("chart-viewport");
+    if (viewport) {
+      viewport.onkeydown = function (ev) {
+        const bars = state.visibleBars;
+        if (!bars || bars.length === 0) return;
+        let next = state.activeIndex;
+        if (ev.key === "ArrowLeft") next = Math.max(0, state.activeIndex - 1);
+        else if (ev.key === "ArrowRight") next = Math.min(bars.length - 1, state.activeIndex + 1);
+        else if (ev.key === "Home") next = 0;
+        else if (ev.key === "End") next = bars.length - 1;
+        else return;
+        ev.preventDefault();
+        if (next !== state.activeIndex) {
+          state.activeIndex = next;
+          renderInteractiveChart();
+          updateLegendAndAnnouncement(bars[next], true);
+        }
+      };
+    }
+
+    document.querySelectorAll(".tool-btn[data-range]").forEach(function (btn) {
+      btn.onclick = function () {
+        state.range = btn.getAttribute("data-range") || "63";
+        state.activeIndex = -1;
+        document.querySelectorAll(".tool-btn[data-range]").forEach(function (b) {
+          const active = b === btn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        renderInteractiveChart();
+      };
+    });
+
+    const ma5Btn = document.getElementById("toggle-ma5");
+    if (ma5Btn) {
+      ma5Btn.onclick = function () {
+        state.showMa5 = !state.showMa5;
+        ma5Btn.classList.toggle("is-active", state.showMa5);
+        ma5Btn.setAttribute("aria-pressed", state.showMa5 ? "true" : "false");
+        renderInteractiveChart();
+      };
+    }
+    const ma20Btn = document.getElementById("toggle-ma20");
+    if (ma20Btn) {
+      ma20Btn.onclick = function () {
+        state.showMa20 = !state.showMa20;
+        ma20Btn.classList.toggle("is-active", state.showMa20);
+        ma20Btn.setAttribute("aria-pressed", state.showMa20 ? "true" : "false");
+        renderInteractiveChart();
+      };
+    }
+    const volBtn = document.getElementById("toggle-vol");
+    if (volBtn) {
+      volBtn.onclick = function () {
+        if (volBtn.disabled) return;
+        state.showVol = !state.showVol;
+        volBtn.classList.toggle("is-active", state.showVol);
+        volBtn.setAttribute("aria-pressed", state.showVol ? "true" : "false");
+        renderInteractiveChart();
+      };
+    }
   }
 
   function renderResult(data) {
+    state.payload = data;
+    state.activeIndex = -1;
     input.removeAttribute("aria-invalid");
     statusBanner.classList.add("is-hidden");
     statusBanner.innerHTML = "";
 
+    const chart = data.chart;
     const badgeClass = data.is_training_symbol ? "badge-warn" : "badge-neutral";
-    const parsedUp = Number.parseFloat(data.up_percent);
-    const clampedUpWidth = Number.isFinite(parsedUp)
-      ? Math.max(0, Math.min(100, parsedUp)).toFixed(1) + "%"
-      : "50.0%";
     const badgeText = data.is_training_symbol
       ? "Training-pool symbol (in-sample refit)"
       : "Unseen symbol (out-of-sample)";
-
     const excludedNote =
       data.excluded_today_bars > 0
         ? " (" + escapeHtml(data.excluded_today_bars) + " in-progress bar(s) for today excluded.)"
         : "";
 
-    let chartHtml = "";
-    if (data.chart) {
-      const c = data.chart;
-      chartHtml =
-        '<div class="chart-card">' +
-        '<div class="chart-header">' +
-        "<h4>Recent Completed Adjusted Close (" +
-        escapeHtml(c.bars_count) +
-        " sessions)</h4>" +
-        '<span class="chart-summary mono tabular">' +
-        escapeHtml(c.start_date) +
-        " to " +
-        escapeHtml(c.end_date) +
-        " (" +
-        escapeHtml(c.window_change_formatted) +
-        ")</span></div>" +
-        '<div class="svg-wrap">' +
-        '<svg viewBox="0 0 ' +
-        escapeHtml(c.width) +
-        " " +
-        escapeHtml(c.height) +
-        '" class="sparkline-svg" role="img" aria-label="Adjusted close trend for ' +
-        escapeHtml(data.symbol) +
-        " from " +
-        escapeHtml(c.start_date) +
-        " to " +
-        escapeHtml(c.end_date) +
-        ", low " +
-        escapeHtml(c.min_close_formatted) +
-        ", high " +
-        escapeHtml(c.max_close_formatted) +
-        '">' +
-        "<title>" +
-        escapeHtml(data.symbol) +
-        " recent completed daily adjusted close</title>" +
-        '<polygon class="spark-area" points="' +
-        escapeHtml(c.area_points) +
-        '" />' +
-        '<polyline class="spark-line" points="' +
-        escapeHtml(c.line_points) +
-        '" />' +
-        '<circle class="spark-dot" cx="' +
-        escapeHtml(c.last_x) +
-        '" cy="' +
-        escapeHtml(c.last_y) +
-        '" r="4.5" />' +
-        "</svg></div>" +
-        '<div class="chart-bounds mono tabular">' +
-        "<span>Low: " +
-        escapeHtml(c.min_close_formatted) +
-        "</span>" +
-        "<span>High: " +
-        escapeHtml(c.max_close_formatted) +
-        "</span>" +
-        "<span>Latest (" +
-        escapeHtml(data.latest_data_date) +
-        "): " +
-        escapeHtml(data.latest_adjusted_close_formatted) +
-        "</span></div></div>";
+    if (chart) {
+      const ohlcNoticeHtml = chart.ohlc_status_note
+        ? '<p class="ohlc-notice">' + escapeHtml(chart.ohlc_status_note) + "</p>"
+        : "";
+      const volDisabledAttr = chart.has_volume ? "" : " disabled";
+      const volActiveCls = chart.has_volume && state.showVol ? " is-active" : "";
+      const volPressed = chart.has_volume && state.showVol ? "true" : "false";
+      const upDownStatHtml =
+        chart.mode === "candlestick"
+          ? '<div class="summary-stat"><span class="stat-k">Up / Down Bars</span><strong class="stat-v mono tabular">' +
+            escapeHtml(chart.summary.up_sessions) + " / " + escapeHtml(chart.summary.down_or_flat_sessions) +
+            "</strong></div>"
+          : "";
+
+      let tableHtml = "";
+      if (chart.recent_rows_table && chart.recent_rows_table.length > 0) {
+        const rows = chart.recent_rows_table
+          .map(function (r) {
+            return (
+              "<tr>" +
+              '<td class="mono tabular">' + escapeHtml(r.date) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.open_fmt) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.high_fmt) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.low_fmt) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.close_fmt) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.change_fmt) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.volume_fmt) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.ma_5_fmt) + "</td>" +
+              '<td class="mono tabular num-col">' + escapeHtml(r.ma_20_fmt) + "</td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+        tableHtml =
+          '<details class="ohlc-table-details">' +
+          "<summary>Completed Daily OHLCV Summary Table (Latest " + escapeHtml(chart.recent_rows_table.length) + " Sessions)</summary>" +
+          '<div class="table-scroll"><table class="ohlc-table"><thead><tr>' +
+          '<th scope="col">Date</th><th scope="col" class="num-col">Open</th><th scope="col" class="num-col">High</th>' +
+          '<th scope="col" class="num-col">Low</th><th scope="col" class="num-col">Close</th><th scope="col" class="num-col">Chg</th>' +
+          '<th scope="col" class="num-col">Volume</th><th scope="col" class="num-col">MA 5</th><th scope="col" class="num-col">MA 20</th>' +
+          "</tr></thead><tbody>" + rows + "</tbody></table></div></details>";
+      }
+
+      chartContent.innerHTML =
+        '<div class="chart-meta-header">' +
+        '<div class="symbol-headline">' +
+        '<h2 id="chart-panel-heading" class="terminal-symbol">' + escapeHtml(data.symbol) + "</h2>" +
+        '<span class="badge ' + badgeClass + '">' + badgeText + "</span>" +
+        '<span class="badge badge-info">' + escapeHtml(chart.interval) + "</span></div>" +
+        '<dl class="chart-spec-strip">' +
+        "<div><dt>Source</dt><dd>" + escapeHtml(chart.source) + "</dd></div>" +
+        '<div><dt>Symbol</dt><dd class="mono">' + escapeHtml(chart.symbol) + "</dd></div>" +
+        '<div><dt>Adjustment</dt><dd class="mono">' + escapeHtml(chart.adjustment) + "</dd></div>" +
+        '<div><dt>Latest Completed Bar</dt><dd class="mono tabular">' + escapeHtml(chart.latest_completed_bar) + "</dd></div>" +
+        '<div><dt>Completed Bars</dt><dd class="mono tabular">' + escapeHtml(data.completed_bars_used) + "</dd></div></dl>" +
+        '<p class="historical-only-banner"><strong>Historical Data Only:</strong> ' +
+        escapeHtml(chart.historical_notice) + excludedNote + "</p>" +
+        ohlcNoticeHtml +
+        "</div>" +
+        '<div class="chart-toolbar" role="toolbar" aria-label="Chart range and overlays">' +
+        '<div class="toolbar-group" role="group" aria-label="Session window">' +
+        '<button type="button" class="tool-btn' + (state.range === "22" ? " is-active" : "") + '" data-range="22" aria-pressed="' + (state.range === "22") + '">1M (22D)</button>' +
+        '<button type="button" class="tool-btn' + (state.range === "63" ? " is-active" : "") + '" data-range="63" aria-pressed="' + (state.range === "63") + '">3M (63D)</button>' +
+        '<button type="button" class="tool-btn' + (state.range === "all" ? " is-active" : "") + '" data-range="all" aria-pressed="' + (state.range === "all") + '">6M (All)</button>' +
+        "</div>" +
+        '<div class="toolbar-group" role="group" aria-label="Chart indicators">' +
+        '<button type="button" class="tool-btn' + (state.showMa5 ? " is-active" : "") + '" id="toggle-ma5" aria-pressed="' + state.showMa5 + '">MA 5</button>' +
+        '<button type="button" class="tool-btn' + (state.showMa20 ? " is-active" : "") + '" id="toggle-ma20" aria-pressed="' + state.showMa20 + '">MA 20</button>' +
+        '<button type="button" class="tool-btn' + volActiveCls + '" id="toggle-vol" aria-pressed="' + volPressed + '"' + volDisabledAttr + ">Volume</button>" +
+        "</div></div>" +
+        '<div id="ohlc-legend" class="ohlc-legend mono tabular" aria-live="off"></div>' +
+        '<div id="chart-viewport" class="chart-viewport" tabindex="0" role="region" ' +
+        'aria-roledescription="interactive historical daily candlestick chart" ' +
+        'aria-label="Historical daily chart for ' + escapeHtml(data.symbol) + ' from ' + escapeHtml(chart.start_date) + ' to ' + escapeHtml(chart.end_date) + '" ' +
+        'aria-describedby="chart-kbd-help"></div>' +
+        '<p id="chart-kbd-help" class="chart-kbd-help">Hover or focus chart and use <kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd> keys to inspect individual completed daily OHLC bars.</p>' +
+        '<div id="chart-sr-status" class="sr-only" aria-live="polite"></div>' +
+        '<div class="summary-strip">' +
+        '<div class="summary-stat"><span class="stat-k">Period Range</span><strong class="stat-v mono tabular">' + escapeHtml(chart.start_date) + " → " + escapeHtml(chart.end_date) + "</strong></div>" +
+        '<div class="summary-stat"><span class="stat-k">Period Low / High</span><strong class="stat-v mono tabular">' + escapeHtml(chart.min_close_formatted) + " / " + escapeHtml(chart.max_close_formatted) + "</strong></div>" +
+        '<div class="summary-stat"><span class="stat-k">Window Change</span><strong class="stat-v mono tabular">' + escapeHtml(chart.window_change_formatted) + "</strong></div>" +
+        upDownStatHtml +
+        "</div>" +
+        tableHtml;
+
+      chartEmptyState.classList.add("is-hidden");
+      chartContent.classList.remove("is-hidden");
+      bindChartControls();
+      renderInteractiveChart();
     }
 
-    const rowsHtml = (data.features || [])
+    const parsedUp = Number.parseFloat(data.up_percent);
+    const clampedUpWidth = Number.isFinite(parsedUp)
+      ? Math.max(0, Math.min(100, parsedUp)).toFixed(1) + "%"
+      : "50.0%";
+
+    const featRowsHtml = (data.features || [])
       .map(function (feat, idx) {
         return (
           "<tr>" +
-          '<td class="mono tabular">' +
-          (idx + 1) +
-          "</td>" +
-          "<td>" +
-          '<span class="feat-name mono">' +
-          escapeHtml(feat.name) +
-          "</span>" +
-          '<span class="feat-label">' +
-          escapeHtml(feat.label) +
-          "</span></td>" +
-          '<td class="mono formula-cell">' +
-          escapeHtml(feat.formula) +
-          "</td>" +
-          '<td class="mono tabular num-col">' +
-          escapeHtml(feat.formatted) +
-          "</td></tr>"
+          '<td class="mono tabular">' + (idx + 1) + "</td>" +
+          '<td><span class="feat-name mono">' + escapeHtml(feat.name) + '</span><span class="feat-label">' + escapeHtml(feat.label) + " · <code>" + escapeHtml(feat.formula) + "</code></span></td>" +
+          '<td class="mono tabular num-col">' + escapeHtml(feat.formatted) + "</td>" +
+          "</tr>"
         );
       })
       .join("");
 
     resultSection.innerHTML =
-      '<div class="result-top">' +
-      "<div>" +
-      '<div class="result-title-row">' +
-      '<h3 id="result-heading" class="result-symbol">' +
-      escapeHtml(data.symbol) +
-      "</h3>" +
-      '<span class="badge ' +
-      badgeClass +
-      '">' +
-      badgeText +
-      "</span></div>" +
-      '<p class="result-subnote">' +
-      escapeHtml(data.symbol_cohort_note) +
-      "</p></div>" +
-      '<dl class="meta-pills">' +
-      '<div class="meta-pill"><dt>Latest Completed Bar</dt><dd class="mono tabular">' +
-      escapeHtml(data.latest_data_date) +
-      "</dd></div>" +
-      '<div class="meta-pill"><dt>Adjusted Close</dt><dd class="mono tabular">' +
-      escapeHtml(data.latest_adjusted_close_formatted) +
-      "</dd></div>" +
-      '<div class="meta-pill"><dt>Completed Bars</dt><dd class="mono tabular">' +
-      escapeHtml(data.completed_bars_used) +
-      "</dd></div></dl></div>" +
-      '<div class="score-card">' +
-      '<div class="score-header">' +
-      '<span class="badge badge-caution">Uncalibrated Experimental Score</span>' +
-      '<span class="score-target">Target: Next-session adjusted close return &gt; 0</span>' +
-      "</div>" +
+      '<div class="score-panel-top">' +
+      '<h2 id="score-panel-heading">Experimental Next-Session Score</h2>' +
+      '<span class="badge badge-caution">Uncalibrated · Not Trading Advice</span></div>' +
+      '<p class="score-target">Target: Next-session adjusted close return &gt; 0</p>' +
       '<div class="score-grid">' +
-      '<div class="score-metric score-up"><span class="score-label">Next-session higher score</span><strong class="score-value tabular">' +
-      escapeHtml(data.up_percent) +
-      "</strong></div>" +
-      '<div class="score-metric score-down"><span class="score-label">Unchanged or lower score</span><strong class="score-value tabular">' +
-      escapeHtml(data.down_or_flat_percent) +
-      "</strong></div></div>" +
-      '<div class="split-bar" role="img" aria-label="Uncalibrated up score ' +
-      escapeHtml(data.up_percent) +
-      " versus unchanged or lower score " +
-      escapeHtml(data.down_or_flat_percent) +
-      '"><div class="split-bar-up" style="width: ' +
-      clampedUpWidth +
-      '"></div></div>' +
-      '<p class="session-caveat">' +
-      escapeHtml(data.next_session_note) +
-      excludedNote +
-      "</p>" +
-      '<p class="disclaimer-inline"><strong>Not trading advice:</strong> ' +
-      escapeHtml(data.score_disclaimer) +
-      "</p></div>" +
-      chartHtml +
-      '<div class="features-card">' +
-      "<h4>Exact Model Input Features (Latest Completed Session)</h4>" +
+      '<div class="score-metric score-up"><span class="score-label">Next-session higher</span><strong class="score-value tabular">' + escapeHtml(data.up_percent) + "</strong></div>" +
+      '<div class="score-metric score-down"><span class="score-label">Unchanged or lower</span><strong class="score-value tabular">' + escapeHtml(data.down_or_flat_percent) + "</strong></div></div>" +
+      '<div class="split-bar" role="img" aria-label="Uncalibrated up score ' + escapeHtml(data.up_percent) + " versus unchanged or lower score " + escapeHtml(data.down_or_flat_percent) + '"><div class="split-bar-up" style="width: ' + clampedUpWidth + '"></div></div>' +
+      '<p class="session-caveat">' + escapeHtml(data.next_session_note) + "</p>" +
+      '<p class="result-subnote">' + escapeHtml(data.symbol_cohort_note) + "</p>" +
+      '<p class="disclaimer-inline"><strong>Not trading advice:</strong> ' + escapeHtml(data.score_disclaimer) + "</p>" +
+      '<div class="features-block"><h3>Exact 6 Model Features (Latest Completed Bar)</h3>' +
       '<div class="table-scroll"><table class="features-table"><thead><tr>' +
-      '<th scope="col">#</th><th scope="col">Feature</th><th scope="col">Definition</th><th scope="col" class="num-col">Value</th>' +
-      "</tr></thead><tbody>" +
-      rowsHtml +
-      "</tbody></table></div></div>";
+      '<th scope="col">#</th><th scope="col">Feature</th><th scope="col" class="num-col">Value</th>' +
+      "</tr></thead><tbody>" + featRowsHtml + "</tbody></table></div></div>";
 
     resultSection.classList.remove("is-hidden");
   }
@@ -297,6 +576,21 @@
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  // Hydrate interactive controls if the server rendered an initial result (e.g. GET /?symbol=AAPL).
+  const initialScript = document.getElementById("initial-chart-payload");
+  if (initialScript) {
+    try {
+      const initialPayload = JSON.parse(initialScript.textContent || "");
+      if (initialPayload && initialPayload.chart) {
+        state.payload = initialPayload;
+        bindChartControls();
+        renderInteractiveChart();
+      }
+    } catch (_err) {
+      // Server-rendered SVG fallback remains intact.
     }
   }
 

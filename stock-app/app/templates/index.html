@@ -3,63 +3,30 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Equity Direction Research Workbench — Experimental Model</title>
+  <title>Equity Research Terminal — Experimental Direction Scorer</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand">
-        <span class="badge badge-caution">Experimental Research</span>
-        <h1>Equity Next-Session Direction Scorer</h1>
+  <header class="terminal-topbar">
+    <div class="container topbar-inner">
+      <div class="brand-cluster">
+        <div class="brand-badges">
+          <span class="badge badge-caution">Experimental Research</span>
+          <span class="badge badge-neutral">Equities Only</span>
+        </div>
+        <h1>Equity Research Terminal</h1>
         <p class="subtitle">
-          Pooled XGBoost classifier on 6 adjusted-close price &amp; volatility features
+          Historical Yahoo daily OHLC &amp; pooled XGBoost next-session direction scorer
         </p>
       </div>
-      <div class="header-actions">
-        <button
-          type="button"
-          id="theme-toggle"
-          class="btn-secondary"
-          aria-pressed="false"
-          aria-label="Toggle color theme"
-        >
-          <span id="theme-toggle-label">Theme: Auto</span>
-        </button>
-      </div>
-    </div>
-  </header>
 
-  <main id="main-content" class="container main-layout">
-    <section
-      aria-labelledby="disclaimer-heading"
-      class="card banner-caution"
-    >
-      <div class="banner-header">
-        <span class="caution-icon" aria-hidden="true">!</span>
-        <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
-      </div>
-      <p class="banner-lead">
-        {{ disclaimer_score_label }}
-      </p>
-      <p class="banner-meta">
-        <strong>Unproven Generalization:</strong> {{ generalization_warning }}
-      </p>
-      <p class="banner-meta">
-        <strong>Strict Equity Scope:</strong> {{ non_substitution_notice }}
-      </p>
-    </section>
-
-    <div class="workspace-grid">
-      <section aria-labelledby="query-heading" class="card query-card">
-        <h2 id="query-heading">Score a Yahoo Finance Equity Ticker</h2>
-
-        <form id="predict-form" method="post" action="/" class="query-form" novalidate>
-          <div class="field-group">
+      <div class="topbar-controls">
+        <form id="predict-form" method="post" action="/" class="terminal-search-form" novalidate>
+          <div class="search-field">
             <label for="symbol-input" class="field-label">
-              Yahoo Finance equity symbol
+              Yahoo Finance equity ticker
             </label>
             <div class="input-row">
               <input
@@ -67,7 +34,7 @@
                 name="symbol"
                 type="text"
                 value="{{ symbol }}"
-                placeholder="e.g. AAPL, MSFT, INFY.NS"
+                placeholder="AAPL, MSFT, INFY.NS"
                 maxlength="20"
                 autocomplete="off"
                 autocapitalize="characters"
@@ -77,174 +44,439 @@
                 required
               />
               <button type="submit" id="submit-btn" class="btn-primary">
-                <span class="btn-label">Estimate Score</span>
+                <span class="btn-label">Load Chart &amp; Score</span>
               </button>
             </div>
-            <p id="symbol-hint" class="field-hint">
-              Equities only (adjusted daily close via <code>yfinance</code>,
-              <code>auto_adjust=True</code>). Today's partial bar is excluded.
-              <code>XAGUSD</code>, FX (<code>=X</code>), futures (<code>=F</code>), and
-              indices (<code>^...</code>) are rejected without substitution.
-            </p>
           </div>
         </form>
 
-        <div class="examples-bar" aria-label="Sample equity tickers">
-          <span class="examples-label">Examples:</span>
-          <div class="chip-list">
-            {% for ex in example_symbols %}
-              <button
-                type="button"
-                class="chip"
-                data-symbol="{{ ex }}"
-              >{{ ex }}</button>
-            {% endfor %}
+        <button
+          type="button"
+          id="theme-toggle"
+          class="btn-secondary theme-btn"
+          aria-pressed="false"
+          aria-label="Toggle color theme"
+        >
+          <span id="theme-toggle-label">Theme: Terminal Dark</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="container topbar-subrow">
+      <p id="symbol-hint" class="field-hint">
+        Completed daily bars via <code>yfinance</code> (<code>auto_adjust=True</code>).
+        Today's incomplete bar is excluded. <code>XAGUSD</code>, FX (<code>=X</code>), futures
+        (<code>=F</code>), and indices (<code>^...</code>) are rejected without substitution.
+      </p>
+      <div class="examples-bar" aria-label="Sample equity tickers">
+        <span class="examples-label">Quick tickers:</span>
+        <div class="chip-list">
+          {% for ex in example_symbols %}
+            <button type="button" class="chip" data-symbol="{{ ex }}">{{ ex }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container terminal-main">
+    <section aria-labelledby="disclaimer-heading" class="caution-strip">
+      <div class="caution-strip-head">
+        <span class="caution-icon" aria-hidden="true">!</span>
+        <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
+      </div>
+      <p class="caution-strip-text">
+        <strong>Uncalibrated Score:</strong> {{ disclaimer_score_label }}
+        <strong>Unproven Generalization:</strong> {{ generalization_warning }}
+        <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
+      </p>
+    </section>
+
+    <div
+      id="status-banner"
+      class="status-banner {% if not error %}is-hidden{% endif %}"
+      role="alert"
+      aria-live="assertive"
+    >
+      {% if error %}
+        <div class="status-badge">Error: {{ error.code }}</div>
+        <p class="status-message" id="error-message">{{ error.message }}</p>
+        {% if error.detail %}
+          <p class="status-detail" id="error-detail">{{ error.detail }}</p>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <div
+      id="loading-banner"
+      class="loading-banner is-hidden"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="spinner" aria-hidden="true"></span>
+      <span>
+        Fetching completed daily OHLCV history via yfinance (auto_adjust=True) and scoring 6 features…
+      </span>
+    </div>
+
+    <div class="terminal-grid">
+      <section aria-labelledby="chart-panel-heading" class="panel chart-panel">
+        <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
+          <div class="empty-grid-art" aria-hidden="true">
+            <div class="empty-grid-line"></div>
+            <div class="empty-grid-line"></div>
+            <div class="empty-grid-line"></div>
           </div>
+          <h2 id="chart-panel-heading">Historical Daily Candlestick Chart</h2>
+          <p class="empty-lead">
+            No ticker loaded yet. Enter a Yahoo Finance equity symbol above to display completed
+            daily adjusted OHLC bars and the experimental next-session score.
+          </p>
+          <p class="empty-note">
+            No placeholder or synthetic market data is shown here. All plotted bars come directly
+            from completed Yahoo Finance history (<code>auto_adjust=True</code>) with today's
+            partial bar excluded.
+          </p>
         </div>
 
-        <div
-          id="status-banner"
-          class="status-banner {% if not error %}is-hidden{% endif %}"
-          role="alert"
-          aria-live="assertive"
-        >
-          {% if error %}
-            <div class="status-badge">Error: {{ error.code }}</div>
-            <p class="status-message" id="error-message">{{ error.message }}</p>
-            {% if error.detail %}
-              <p class="status-detail" id="error-detail">{{ error.detail }}</p>
-            {% endif %}
-          {% endif %}
-        </div>
-
-        <div
-          id="loading-banner"
-          class="loading-banner is-hidden"
-          role="status"
-          aria-live="polite"
-        >
-          <span class="spinner" aria-hidden="true"></span>
-          <span>Fetching completed daily history from Yahoo Finance and computing 6 model features…</span>
-        </div>
-
-        <section
-          id="result-section"
-          aria-labelledby="result-heading"
-          aria-live="polite"
-          class="result-panel {% if not result %}is-hidden{% endif %}"
-        >
-          {% if result %}
-            <div class="result-top">
-              <div>
-                <div class="result-title-row">
-                  <h3 id="result-heading" class="result-symbol">{{ result.symbol }}</h3>
-                  <span class="badge {% if result.is_training_symbol %}badge-warn{% else %}badge-neutral{% endif %}">
-                    {% if result.is_training_symbol %}
-                      Training-pool symbol (in-sample refit)
-                    {% else %}
-                      Unseen symbol (out-of-sample)
-                    {% endif %}
-                  </span>
-                </div>
-                <p class="result-subnote">{{ result.symbol_cohort_note }}</p>
+        <div id="chart-content" class="{% if not result %}is-hidden{% endif %}">
+          {% if result and result.chart %}
+            <div class="chart-meta-header">
+              <div class="symbol-headline">
+                <h2 id="chart-panel-heading" class="terminal-symbol">{{ result.symbol }}</h2>
+                <span class="badge {% if result.is_training_symbol %}badge-warn{% else %}badge-neutral{% endif %}">
+                  {% if result.is_training_symbol %}
+                    Training-pool symbol (in-sample refit)
+                  {% else %}
+                    Unseen symbol (out-of-sample)
+                  {% endif %}
+                </span>
+                <span class="badge badge-info">
+                  {{ result.chart.interval }}
+                </span>
               </div>
-              <dl class="meta-pills">
-                <div class="meta-pill">
+
+              <dl class="chart-spec-strip">
+                <div>
+                  <dt>Source</dt>
+                  <dd>{{ result.chart.source }}</dd>
+                </div>
+                <div>
+                  <dt>Symbol</dt>
+                  <dd class="mono">{{ result.chart.symbol }}</dd>
+                </div>
+                <div>
+                  <dt>Adjustment</dt>
+                  <dd class="mono">{{ result.chart.adjustment }}</dd>
+                </div>
+                <div>
                   <dt>Latest Completed Bar</dt>
-                  <dd class="mono tabular">{{ result.latest_data_date }}</dd>
+                  <dd class="mono tabular">{{ result.chart.latest_completed_bar }}</dd>
                 </div>
-                <div class="meta-pill">
-                  <dt>Adjusted Close</dt>
-                  <dd class="mono tabular">{{ result.latest_adjusted_close_formatted }}</dd>
-                </div>
-                <div class="meta-pill">
+                <div>
                   <dt>Completed Bars</dt>
                   <dd class="mono tabular">{{ result.completed_bars_used }}</dd>
                 </div>
               </dl>
-            </div>
 
-            <div class="score-card">
-              <div class="score-header">
-                <span class="badge badge-caution">Uncalibrated Experimental Score</span>
-                <span class="score-target">Target: Next-session adjusted close return &gt; 0</span>
-              </div>
-
-              <div class="score-grid">
-                <div class="score-metric score-up">
-                  <span class="score-label">Next-session higher score</span>
-                  <strong class="score-value tabular">{{ result.up_percent }}</strong>
-                </div>
-                <div class="score-metric score-down">
-                  <span class="score-label">Unchanged or lower score</span>
-                  <strong class="score-value tabular">{{ result.down_or_flat_percent }}</strong>
-                </div>
-              </div>
-
-              <div
-                class="split-bar"
-                role="img"
-                aria-label="Uncalibrated up score {{ result.up_percent }} versus unchanged or lower score {{ result.down_or_flat_percent }}"
-              >
-                <div class="split-bar-up" style="width: {{ result.up_percent }}"></div>
-              </div>
-
-              <p class="session-caveat">
-                {{ result.next_session_note }}
+              <p class="historical-only-banner">
+                <strong>Historical Data Only:</strong> {{ result.chart.historical_notice }}
                 {% if result.excluded_today_bars > 0 %}
                   ({{ result.excluded_today_bars }} in-progress bar(s) for today excluded.)
                 {% endif %}
               </p>
-              <p class="disclaimer-inline">
-                <strong>Not trading advice:</strong> {{ result.score_disclaimer }}
-              </p>
+
+              {% if result.chart.ohlc_status_note %}
+                <p class="ohlc-notice">{{ result.chart.ohlc_status_note }}</p>
+              {% endif %}
             </div>
 
-            {% if result.chart %}
-              <div class="chart-card">
-                <div class="chart-header">
-                  <h4>Recent Completed Adjusted Close ({{ result.chart.bars_count }} sessions)</h4>
-                  <span class="chart-summary mono tabular">
-                    {{ result.chart.start_date }} to {{ result.chart.end_date }}
-                    ({{ result.chart.window_change_formatted }})
-                  </span>
-                </div>
-                <div class="svg-wrap">
-                  <svg
-                    viewBox="0 0 {{ result.chart.width }} {{ result.chart.height }}"
-                    class="sparkline-svg"
-                    role="img"
-                    aria-label="Adjusted close trend for {{ result.symbol }} from {{ result.chart.start_date }} to {{ result.chart.end_date }}, low {{ result.chart.min_close_formatted }}, high {{ result.chart.max_close_formatted }}"
-                  >
-                    <title>{{ result.symbol }} recent completed daily adjusted close</title>
-                    <desc>Range from {{ result.chart.min_close_formatted }} to {{ result.chart.max_close_formatted }}</desc>
-                    <polygon class="spark-area" points="{{ result.chart.area_points }}" />
-                    <polyline class="spark-line" points="{{ result.chart.line_points }}" />
-                    <circle
-                      class="spark-dot"
-                      cx="{{ result.chart.last_x }}"
-                      cy="{{ result.chart.last_y }}"
-                      r="4.5"
-                    />
-                  </svg>
-                </div>
-                <div class="chart-bounds mono tabular">
-                  <span>Low: {{ result.chart.min_close_formatted }}</span>
-                  <span>High: {{ result.chart.max_close_formatted }}</span>
-                  <span>Latest ({{ result.latest_data_date }}): {{ result.latest_adjusted_close_formatted }}</span>
-                </div>
+            <div class="chart-toolbar" role="toolbar" aria-label="Chart range and overlays">
+              <div class="toolbar-group" role="group" aria-label="Session window">
+                <button type="button" class="tool-btn" data-range="22" aria-pressed="false">1M (22D)</button>
+                <button type="button" class="tool-btn is-active" data-range="63" aria-pressed="true">3M (63D)</button>
+                <button type="button" class="tool-btn" data-range="all" aria-pressed="false">6M (All)</button>
               </div>
-            {% endif %}
+              <div class="toolbar-group" role="group" aria-label="Chart indicators">
+                <button type="button" class="tool-btn is-active" id="toggle-ma5" aria-pressed="true">MA 5</button>
+                <button type="button" class="tool-btn is-active" id="toggle-ma20" aria-pressed="true">MA 20</button>
+                <button
+                  type="button"
+                  class="tool-btn {% if result.chart.has_volume %}is-active{% endif %}"
+                  id="toggle-vol"
+                  aria-pressed="{{ 'true' if result.chart.has_volume else 'false' }}"
+                  {% if not result.chart.has_volume %}disabled{% endif %}
+                >
+                  Volume
+                </button>
+              </div>
+            </div>
 
-            <div class="features-card">
-              <h4>Exact Model Input Features (Latest Completed Session)</h4>
+            <div id="ohlc-legend" class="ohlc-legend mono tabular" aria-live="off">
+              {% if result.chart.mode == "candlestick" and result.chart.summary.latest_bar %}
+                {% set lb = result.chart.summary.latest_bar %}
+                <span class="leg-item"><strong>{{ lb.date }}</strong></span>
+                <span class="leg-item">O <strong>{{ lb.open_fmt }}</strong></span>
+                <span class="leg-item">H <strong>{{ lb.high_fmt }}</strong></span>
+                <span class="leg-item">L <strong>{{ lb.low_fmt }}</strong></span>
+                <span class="leg-item">C <strong>{{ lb.close_fmt }}</strong></span>
+                <span class="leg-item">Chg <strong>{{ lb.change_fmt }}</strong></span>
+                <span class="leg-item">Vol <strong>{{ lb.volume_fmt }}</strong></span>
+                <span class="leg-item leg-ma5">MA5 <strong>{{ lb.ma_5_fmt }}</strong></span>
+                <span class="leg-item leg-ma20">MA20 <strong>{{ lb.ma_20_fmt }}</strong></span>
+              {% else %}
+                <span class="leg-item">Latest ({{ result.latest_data_date }}): Close <strong>{{ result.latest_adjusted_close_formatted }}</strong></span>
+              {% endif %}
+            </div>
+
+            <div
+              id="chart-viewport"
+              class="chart-viewport"
+              tabindex="0"
+              role="region"
+              aria-roledescription="interactive historical daily candlestick chart"
+              aria-label="Historical daily {{ 'candlestick' if result.chart.mode == 'candlestick' else 'adjusted close' }} chart for {{ result.symbol }} from {{ result.chart.start_date }} to {{ result.chart.end_date }}"
+              aria-describedby="chart-kbd-help"
+            >
+              {% if result.chart.mode == "candlestick" and result.chart.ssr_svg %}
+                {% set s = result.chart.ssr_svg %}
+                <svg
+                  id="terminal-svg"
+                  viewBox="0 0 {{ s.width }} {{ s.height }}"
+                  class="terminal-svg"
+                  role="img"
+                  aria-label="{{ result.symbol }} daily candlesticks through {{ result.chart.latest_completed_bar }}"
+                >
+                  <title>{{ result.symbol }} historical daily adjusted candlesticks</title>
+                  <desc>Completed daily bars from {{ result.chart.start_date }} to {{ result.chart.end_date }}</desc>
+
+                  {% for tick in s.grid_ticks %}
+                    <line
+                      class="chart-grid-line"
+                      x1="{{ s.plot_left }}"
+                      y1="{{ tick.y }}"
+                      x2="{{ s.plot_right }}"
+                      y2="{{ tick.y }}"
+                    />
+                    <text
+                      class="chart-axis-text"
+                      x="{{ s.plot_right + 8 }}"
+                      y="{{ tick.y + 4 }}"
+                    >{{ tick.label }}</text>
+                  {% endfor %}
+
+                  {% if s.has_volume %}
+                    <line
+                      class="chart-pane-divider"
+                      x1="{{ s.plot_left }}"
+                      y1="{{ s.vol_top - 6 }}"
+                      x2="{{ s.plot_right }}"
+                      y2="{{ s.vol_top - 6 }}"
+                    />
+                    {% for c in s.candles %}
+                      {% if c.vol_y is not none %}
+                        <rect
+                          class="{{ 'vol-up' if c.is_up else 'vol-down' }}"
+                          x="{{ c.x }}"
+                          y="{{ c.vol_y }}"
+                          width="{{ c.width }}"
+                          height="{{ c.vol_h }}"
+                        />
+                      {% endif %}
+                    {% endfor %}
+                  {% endif %}
+
+                  {% for c in s.candles %}
+                    <line
+                      class="{{ 'wick-up' if c.is_up else 'wick-down' }}"
+                      x1="{{ c.cx }}"
+                      y1="{{ c.y_high }}"
+                      x2="{{ c.cx }}"
+                      y2="{{ c.y_low }}"
+                    />
+                    <rect
+                      class="{{ 'body-up' if c.is_up else 'body-down' }}"
+                      x="{{ c.x }}"
+                      y="{{ c.y_rect }}"
+                      width="{{ c.width }}"
+                      height="{{ c.h_rect }}"
+                    />
+                  {% endfor %}
+
+                  {% if s.ma20_points %}
+                    <polyline class="ma20-line" points="{{ s.ma20_points }}" />
+                  {% endif %}
+                  {% if s.ma5_points %}
+                    <polyline class="ma5-line" points="{{ s.ma5_points }}" />
+                  {% endif %}
+
+                  <line
+                    class="last-price-line {{ 'is-up' if s.last_is_up else 'is-down' }}"
+                    x1="{{ s.plot_left }}"
+                    y1="{{ s.last_close_y }}"
+                    x2="{{ s.plot_right }}"
+                    y2="{{ s.last_close_y }}"
+                  />
+                  <rect
+                    class="last-price-tag {{ 'is-up' if s.last_is_up else 'is-down' }}"
+                    x="{{ s.plot_right + 2 }}"
+                    y="{{ s.last_close_y - 10 }}"
+                    width="70"
+                    height="20"
+                    rx="3"
+                  />
+                  <text
+                    class="last-price-text"
+                    x="{{ s.plot_right + 37 }}"
+                    y="{{ s.last_close_y + 4 }}"
+                    text-anchor="middle"
+                  >{{ s.last_close_label }}</text>
+
+                  {% for xt in s.x_ticks %}
+                    <text
+                      class="chart-axis-text"
+                      x="{{ xt.x }}"
+                      y="{{ s.height - 6 }}"
+                      text-anchor="{{ xt.anchor }}"
+                    >{{ xt.label }}</text>
+                  {% endfor %}
+                </svg>
+              {% elif result.chart.sparkline %}
+                {% set sp = result.chart.sparkline %}
+                <svg
+                  id="terminal-svg"
+                  viewBox="0 0 {{ sp.width }} {{ sp.height }}"
+                  class="terminal-svg"
+                  role="img"
+                  aria-label="Adjusted close trend for {{ result.symbol }}"
+                >
+                  <title>{{ result.symbol }} completed daily adjusted close</title>
+                  <polygon class="spark-area" points="{{ sp.area_points }}" />
+                  <polyline class="spark-line" points="{{ sp.line_points }}" />
+                  <circle class="spark-dot" cx="{{ sp.last_x }}" cy="{{ sp.last_y }}" r="4.5" />
+                </svg>
+              {% endif %}
+            </div>
+
+            <p id="chart-kbd-help" class="chart-kbd-help">
+              Hover or focus chart and use <kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd>
+              keys to inspect individual completed daily OHLC bars.
+            </p>
+            <div id="chart-sr-status" class="sr-only" aria-live="polite"></div>
+
+            <div class="summary-strip">
+              <div class="summary-stat">
+                <span class="stat-k">Period Range</span>
+                <strong class="stat-v mono tabular">{{ result.chart.start_date }} → {{ result.chart.end_date }}</strong>
+              </div>
+              <div class="summary-stat">
+                <span class="stat-k">Period Low / High</span>
+                <strong class="stat-v mono tabular">{{ result.chart.min_close_formatted }} / {{ result.chart.max_close_formatted }}</strong>
+              </div>
+              <div class="summary-stat">
+                <span class="stat-k">Window Change</span>
+                <strong class="stat-v mono tabular">{{ result.chart.window_change_formatted }}</strong>
+              </div>
+              {% if result.chart.mode == "candlestick" %}
+                <div class="summary-stat">
+                  <span class="stat-k">Up / Down Bars</span>
+                  <strong class="stat-v mono tabular">
+                    {{ result.chart.summary.up_sessions }} / {{ result.chart.summary.down_or_flat_sessions }}
+                  </strong>
+                </div>
+              {% endif %}
+            </div>
+
+            {% if result.chart.recent_rows_table %}
+              <details class="ohlc-table-details">
+                <summary>
+                  Completed Daily OHLCV Summary Table (Latest {{ result.chart.recent_rows_table | length }} Sessions)
+                </summary>
+                <div class="table-scroll">
+                  <table class="ohlc-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col" class="num-col">Open</th>
+                        <th scope="col" class="num-col">High</th>
+                        <th scope="col" class="num-col">Low</th>
+                        <th scope="col" class="num-col">Close</th>
+                        <th scope="col" class="num-col">Chg</th>
+                        <th scope="col" class="num-col">Volume</th>
+                        <th scope="col" class="num-col">MA 5</th>
+                        <th scope="col" class="num-col">MA 20</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for row in result.chart.recent_rows_table %}
+                        <tr>
+                          <td class="mono tabular">{{ row.date }}</td>
+                          <td class="mono tabular num-col">{{ row.open_fmt }}</td>
+                          <td class="mono tabular num-col">{{ row.high_fmt }}</td>
+                          <td class="mono tabular num-col">{{ row.low_fmt }}</td>
+                          <td class="mono tabular num-col">{{ row.close_fmt }}</td>
+                          <td class="mono tabular num-col">{{ row.change_fmt }}</td>
+                          <td class="mono tabular num-col">{{ row.volume_fmt }}</td>
+                          <td class="mono tabular num-col">{{ row.ma_5_fmt }}</td>
+                          <td class="mono tabular num-col">{{ row.ma_20_fmt }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            {% endif %}
+          {% endif %}
+        </div>
+      </section>
+
+      <aside class="dock-column" aria-label="Experimental direction model and benchmark evidence">
+        <section
+          id="result-section"
+          aria-labelledby="score-panel-heading"
+          aria-live="polite"
+          class="panel score-panel {% if not result %}is-hidden{% endif %}"
+        >
+          {% if result %}
+            <div class="score-panel-top">
+              <h2 id="score-panel-heading">Experimental Next-Session Score</h2>
+              <span class="badge badge-caution">Uncalibrated · Not Trading Advice</span>
+            </div>
+            <p class="score-target">Target: Next-session adjusted close return &gt; 0</p>
+
+            <div class="score-grid">
+              <div class="score-metric score-up">
+                <span class="score-label">Next-session higher</span>
+                <strong class="score-value tabular">{{ result.up_percent }}</strong>
+              </div>
+              <div class="score-metric score-down">
+                <span class="score-label">Unchanged or lower</span>
+                <strong class="score-value tabular">{{ result.down_or_flat_percent }}</strong>
+              </div>
+            </div>
+
+            <div
+              class="split-bar"
+              role="img"
+              aria-label="Uncalibrated up score {{ result.up_percent }} versus unchanged or lower score {{ result.down_or_flat_percent }}"
+            >
+              <div class="split-bar-up" style="width: {{ result.up_percent }}"></div>
+            </div>
+
+            <p class="session-caveat">{{ result.next_session_note }}</p>
+            <p class="result-subnote">{{ result.symbol_cohort_note }}</p>
+            <p class="disclaimer-inline">
+              <strong>Not trading advice:</strong> {{ result.score_disclaimer }}
+            </p>
+
+            <div class="features-block">
+              <h3>Exact 6 Model Features (Latest Completed Bar)</h3>
               <div class="table-scroll">
                 <table class="features-table">
                   <thead>
                     <tr>
                       <th scope="col">#</th>
                       <th scope="col">Feature</th>
-                      <th scope="col">Definition</th>
                       <th scope="col" class="num-col">Value</th>
                     </tr>
                   </thead>
@@ -254,9 +486,8 @@
                         <td class="mono tabular">{{ loop.index }}</td>
                         <td>
                           <span class="feat-name mono">{{ feat.name }}</span>
-                          <span class="feat-label">{{ feat.label }}</span>
+                          <span class="feat-label">{{ feat.label }} · <code>{{ feat.formula }}</code></span>
                         </td>
-                        <td class="mono formula-cell">{{ feat.formula }}</td>
                         <td class="mono tabular num-col">{{ feat.formatted }}</td>
                       </tr>
                     {% endfor %}
@@ -266,92 +497,80 @@
             </div>
           {% endif %}
         </section>
-      </section>
 
-      <aside aria-labelledby="provenance-heading" class="card provenance-card">
-        <h2 id="provenance-heading">Model Evidence &amp; Limitations</h2>
-        <p class="provenance-intro">
-          This interface reproduces the pooled XGBoost experiment in
-          <code>pooled-equity-research-draft.ipynb</code> using
-          <code>{{ provenance.model_file }}</code>.
-        </p>
-
-        <div class="benchmark-block">
-          <h3>2024+ Chronological Out-of-Sample Tests</h3>
-          <p class="benchmark-note">
-            Trained prior to <code>2023-12-15</code> on 4 equities; evaluated on 2024+ sessions.
-            Accuracy fell below the naive majority-class baseline on both splits:
+        <section aria-labelledby="provenance-heading" class="panel provenance-card">
+          <h2 id="provenance-heading">Model Evidence &amp; Limitations</h2>
+          <p class="provenance-intro">
+            Reproduces the pooled XGBoost cell in <code>pooled-equity-research.ipynb</code>
+            using <code>{{ provenance.model_file }}</code>.
           </p>
 
-          <div class="bench-item">
-            <div class="bench-labels">
-              <span>Seen symbols (MSFT, JPM, INFY.NS, HINDCOPPER.NS)</span>
-              <strong class="tabular">50.0% vs 51.38% baseline</strong>
-            </div>
-            <div class="bench-bars" aria-hidden="true">
-              <div class="bench-track">
-                <div class="bench-fill model-fill" style="width: 50.0%"></div>
-              </div>
-              <div class="bench-track">
-                <div class="bench-fill base-fill" style="width: 51.38%"></div>
-              </div>
-            </div>
-            <p class="bench-stats tabular">
-              Notebook run: 2,968 rows · Log loss 0.6973 · Brier 0.2521 · Baseline 51.38% (51.35% in prior summary)
+          <div class="benchmark-block">
+            <h3>2024+ Out-of-Sample Baseline Comparison</h3>
+            <p class="benchmark-note">
+              Trained prior to <code>2023-12-15</code> on 4 equities. Both chronological tests
+              trailed naive majority-class accuracy:
             </p>
+
+            <div class="bench-item">
+              <div class="bench-labels">
+                <span>Seen symbols (MSFT, JPM, INFY.NS, HINDCOPPER.NS)</span>
+                <strong class="tabular">50.0% vs 51.38% baseline</strong>
+              </div>
+              <div class="bench-bars" aria-hidden="true">
+                <div class="bench-track">
+                  <div class="bench-fill model-fill" style="width: 50.0%"></div>
+                </div>
+                <div class="bench-track">
+                  <div class="bench-fill base-fill" style="width: 51.38%"></div>
+                </div>
+              </div>
+              <p class="bench-stats tabular">
+                2,968 rows · Log loss 0.6973 · Brier 0.2521 · Baseline 51.38% (51.35% in prior summary)
+              </p>
+            </div>
+
+            <div class="bench-item">
+              <div class="bench-labels">
+                <span>Unseen symbols (AAPL, RELIANCE.NS)</span>
+                <strong class="tabular">49.8% vs 51.68% baseline</strong>
+              </div>
+              <div class="bench-bars" aria-hidden="true">
+                <div class="bench-track">
+                  <div class="bench-fill model-fill" style="width: 49.8%"></div>
+                </div>
+                <div class="bench-track">
+                  <div class="bench-fill base-fill" style="width: 51.68%"></div>
+                </div>
+              </div>
+              <p class="bench-stats tabular">
+                1,484 rows · Log loss 0.6984 · Brier 0.2525 · Baseline 51.68%
+              </p>
+            </div>
           </div>
 
-          <div class="bench-item">
-            <div class="bench-labels">
-              <span>Unseen symbols (AAPL, RELIANCE.NS)</span>
-              <strong class="tabular">49.8% vs 51.68% baseline</strong>
+          <dl class="provenance-list">
+            <div>
+              <dt>Deployed Artifact</dt>
+              <dd>
+                Refit on <code>{{ provenance.refit_rows }}</code> rows through
+                <code>{{ provenance.refit_through }}</code> across
+                <code>{{ provenance.train_symbols | join(", ") }}</code>.
+              </dd>
             </div>
-            <div class="bench-bars" aria-hidden="true">
-              <div class="bench-track">
-                <div class="bench-fill model-fill" style="width: 49.8%"></div>
-              </div>
-              <div class="bench-track">
-                <div class="bench-fill base-fill" style="width: 51.68%"></div>
-              </div>
+            <div>
+              <dt>Target &amp; Adjustment</dt>
+              <dd><code>{{ provenance.target }}</code> · <code>auto_adjust=True</code></dd>
             </div>
-            <p class="bench-stats tabular">
-              Notebook run: 1,484 rows · Log loss 0.6984 · Brier 0.2525 · Baseline 51.68%
-            </p>
-          </div>
-        </div>
-
-        <dl class="provenance-list">
-          <div>
-            <dt>Deployed Artifact</dt>
-            <dd>
-              Refit on <code>{{ provenance.refit_rows }}</code> rows through
-              <code>{{ provenance.refit_through }}</code> across
-              <code>{{ provenance.train_symbols | join(", ") }}</code>.
-            </dd>
-          </div>
-          <div>
-            <dt>Exact Target</dt>
-            <dd><code>{{ provenance.target }}</code></dd>
-          </div>
-          <div>
-            <dt>Price Adjustment &amp; Cutoff</dt>
-            <dd>
-              <code>auto_adjust=True</code>; bars on or after today's midnight in the
-              exchange timezone are dropped before feature calculation.
-            </dd>
-          </div>
-          <div>
-            <dt>Minimum Valid History</dt>
-            <dd>21 completed daily bars (needed for 20-day return &amp; volatility).</dd>
-          </div>
-          <div>
-            <dt>Instrument Policy</dt>
-            <dd>
-              No substitution. <code>XAGUSD</code> spot was unavailable from the tested Yahoo
-              endpoint and is explicitly rejected rather than mapped to another asset.
-            </dd>
-          </div>
-        </dl>
+            <div>
+              <dt>Instrument Policy</dt>
+              <dd>
+                Equities only, never substituted. <code>XAGUSD</code> spot was unavailable from the
+                tested Yahoo endpoint.
+              </dd>
+            </div>
+          </dl>
+        </section>
       </aside>
     </div>
   </main>
@@ -359,11 +578,14 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p>
-        Stock Direction Research Workbench · Uncalibrated experimental model · Not investment or trading advice.
+        Equity Research Terminal · Uncalibrated experimental model · Historical bars only · Not investment or trading advice.
       </p>
     </div>
   </footer>
 
+  {% if result and result.chart %}
+    <script id="initial-chart-payload" type="application/json">{{ result | tojson }}</script>
+  {% endif %}
   <script src="/static/app.js" defer></script>
 </body>
 </html>
