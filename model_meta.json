@@ -1,0 +1,28 @@
+{
+  "ticker": "HINDCOPPER.NS",
+  "target": "next-session adjusted close return > 0",
+  "features_in_order": [
+    "return_1",
+    "return_5",
+    "return_20",
+    "close_vs_ma_5",
+    "close_vs_ma_20",
+    "volatility_20",
+    "volume_vs_ma_20"
+  ],
+  "last_labeled_feature_date": "2026-12-23",
+  "source": "Yahoo Finance via yfinance, auto_adjust=True",
+  "holdout": {
+    "ticker": "HINDCOPPER.NS",
+    "train_start": "2016-02-01",
+    "train_end": "2024-09-02",
+    "test_start": "2024-09-04",
+    "test_end": "2026-12-23",
+    "train_rows": 2119,
+    "test_rows": 531,
+    "accuracy": 0.4934086629001883,
+    "balanced_accuracy": 0.4901021711366539,
+    "log_loss": 0.7125748650219338,
+    "majority_baseline_accuracy": 0.5084745762711864
+  }
+}
