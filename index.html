@@ -3,29 +3,113 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>StockLab | Stock Direction Research</title>
-  <meta name="description" content="Experimental machine learning workbench for next-session equity direction research.">
+  <title>StockLab | Equity Research</title>
+  <meta name="description" content="StockLab is an experimental XGBoost workbench for next-session equity direction research.">
   <style>
-    :root{color-scheme:dark;font:16px/1.6 system-ui,sans-serif;background:#10151b;color:#e6edf3}
-    body{margin:0}main{max-width:720px;margin:12vh auto;padding:24px}
-    h1{font-size:clamp(2.5rem,8vw,4rem);line-height:1.1;margin:.2em 0;color:#f3f7fb}
-    .tag{color:#8dcbb7;font-size:.85rem;letter-spacing:.12em;text-transform:uppercase}
-    .panel{border:1px solid #34414d;border-radius:12px;padding:1.2rem;margin:1.5rem 0;background:#18212a}
-    a{color:#9cdbff}a:focus-visible{outline:2px solid #9cdbff;outline-offset:4px}
-    .warning{color:#e9c88b}
+    :root{color-scheme:dark;font:16px/1.6 system-ui,-apple-system,sans-serif;background:#0b1016;color:#e7eef5;--surface:#111922;--subtle:#16212c;--border:#263544;--muted:#a5b4c3;--mint:#9ce6d0;--blue:#82baff}
+    *,*::before,*::after{box-sizing:border-box}
+    body{margin:0}
+    a{color:var(--blue);text-decoration:none}
+    a:hover{text-decoration:underline}
+    a:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+    .shell{width:min(1080px,100% - 2rem);margin-inline:auto}
+    header{border-bottom:1px solid var(--border)}
+    nav{display:flex;justify-content:space-between;align-items:center;padding-block:1.15rem;gap:1rem;flex-wrap:wrap}
+    .brand{display:flex;align-items:center;gap:.65rem;font-size:1.1rem;font-weight:750;color:#e7eef5}
+    .brand-mark{display:grid;place-items:center;width:34px;height:34px;color:var(--mint);background:#1d3b49;border-radius:8px}
+    .brand-mark svg{width:23px;height:23px}
+    .nav-links{display:flex;gap:1.2rem;font-size:.85rem;flex-wrap:wrap}
+    .nav-links a{color:var(--muted)}
+    .hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(1.5rem,5vw,4rem);align-items:center;padding-block:clamp(3rem,8vw,6rem)}
+    .eyebrow{display:inline-flex;align-items:center;gap:.6rem;font-size:.75rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mint)}
+    .eyebrow::before{content:"";width:8px;height:8px;border-radius:3px;background:var(--mint)}
+    h1{font-size:clamp(2.8rem,6.3vw,5.3rem);line-height:1.04;margin:.8rem 0 1rem;letter-spacing:-.055em}
+    .lede{font-size:1.13rem;color:var(--muted);max-width:520px;margin:0 0 1.6rem}
+    .actions{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center}
+    .button{display:inline-block;padding:.7rem 1.12rem;border:1px solid #2870c9;border-radius:7px;background:#2870c9;color:white;font-weight:650;font-size:.9rem}
+    .button:hover{background:#1859ae;text-decoration:none}
+    .secondary{background:var(--surface);border-color:#3a4e60;color:#e7eef5}
+    .secondary:hover{background:var(--subtle)}
+    .subnote{font-size:.78rem;color:var(--muted);margin-top:.8rem}
+    .evidence{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:1.35rem;min-width:0}
+    .evidence-header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-bottom:1px solid var(--border);padding-bottom:1rem;flex-wrap:wrap}
+    .evidence-header strong{font-size:.92rem}
+    .pill{display:inline-block;padding:.12rem .45rem;border:1px solid #b9873c;border-radius:4px;font-size:.68rem;color:#f4d39b;background:#241e15}
+    .metric{padding-top:1rem}
+    .metric+.metric{margin-top:1rem;border-top:1px solid var(--border)}
+    .metric-label{display:flex;justify-content:space-between;gap:.5rem;font-size:.76rem;color:var(--muted);flex-wrap:wrap}
+    .metric-values{font-variant-numeric:tabular-nums;font-size:1.8rem;font-weight:700;letter-spacing:-.04em;margin:.3rem 0}
+    .metric-values small{font-size:.77rem;letter-spacing:0;font-weight:500;color:var(--muted)}
+    .track{height:7px;background:#223142;border-radius:3px;margin:.35rem 0;overflow:hidden}
+    .fill{height:100%;display:block;border-radius:3px}
+    .model{background:#2870c9}
+    .baseline{background:#8295a6}
+    .legend{font-size:.73rem;color:var(--muted);display:flex;gap:1rem;padding-top:1rem;flex-wrap:wrap}
+    .legend span{display:flex;align-items:center;gap:.35rem}
+    .legend i{display:inline-block;width:8px;height:8px;border-radius:2px}
+    .warning{margin-top:1rem;border-left:3px solid #b9873c;padding:.5rem .7rem;background:#241e15;color:#f4d39b;font-size:.8rem}
+    .section-title{font-size:1.55rem;letter-spacing:-.025em;margin:0 0 1rem}
+    .workflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+    .workflow article{padding:1.3rem;min-width:0}
+    .workflow article+article{border-left:1px solid var(--border)}
+    .step{font:600 .8rem ui-monospace,monospace;color:var(--blue)}
+    h3{font-size:1.05rem;margin:.55rem 0 .4rem}
+    .workflow p{margin:0;font-size:.88rem;color:var(--muted)}
+    .disclosure{margin:1.5rem 0 3rem;color:var(--muted);font-size:.88rem}
+    footer{border-top:1px solid var(--border);padding:1.2rem 0;color:var(--muted);font-size:.78rem}
+    @media(max-width:760px){.hero{grid-template-columns:1fr;padding-block:2.5rem;gap:1.8rem}.workflow{grid-template-columns:1fr}.workflow article+article{border-left:0;border-top:1px solid var(--border)}.nav-links{gap:.8rem}.lede{font-size:1rem}}
   </style>
 </head>
 <body>
-  <main>
-    <p class="tag">Machine learning · Research workbench</p>
-    <h1>StockLab</h1>
-    <p>Explore an experimental XGBoost model for next-session equity direction using historical daily pricing, charting and transparent research metrics.</p>
-    <section class="panel">
-      <h2>Run the application</h2>
-      <p>This is the project landing page, not the prediction interface. StockLab requires a Python FastAPI server. Follow the setup instructions in the repository to run it locally or deploy it to a Python host.</p>
-      <p><a href="https://github.com/BreakingMach/StockLab#run-locally">View source and setup instructions</a></p>
+  <header>
+    <nav class="shell" aria-label="Project navigation">
+      <a class="brand" href="#main">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 22V12M16 25V6M25 16V9"/><rect x="4" y="14" width="6" height="6" rx="1" fill="currentColor" stroke="none"/><rect x="13" y="10" width="6" height="10" rx="1" fill="currentColor" stroke="none"/><rect x="22" y="11" width="6" height="3" rx="1" fill="currentColor" stroke="none"/></svg></span>
+        StockLab
+      </a>
+      <div class="nav-links"><a href="#evidence">Results</a><a href="https://github.com/BreakingMach/StockLab">GitHub ↗</a></div>
+    </nav>
+  </header>
+  <main id="main" class="shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <span class="eyebrow">An experimental ML workbench</span>
+        <h1 id="hero-title">Explore equity direction.</h1>
+        <p class="lede">Research next-session stock direction using historical adjusted prices, a pooled XGBoost classifier and an interactive equity terminal.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/BreakingMach/StockLab#run-locally">Run StockLab locally ↗</a>
+          <a class="button secondary" href="https://github.com/BreakingMach/StockLab">View source</a>
+        </div>
+        <p class="subnote">Python · FastAPI · XGBoost · Historical daily data</p>
+      </div>
+      <section id="evidence" class="evidence" aria-labelledby="evidence-heading">
+        <div class="evidence-header"><strong id="evidence-heading">Model evidence</strong><span class="pill">Research only</span></div>
+        <div class="metric">
+          <div class="metric-label"><span>Seen equities</span><span>2,968 rows</span></div>
+          <div class="metric-values">50.0% <small>vs 51.38% baseline</small></div>
+          <div class="track" aria-hidden="true"><span class="fill model" style="width:50%"></span></div>
+          <div class="track" aria-hidden="true"><span class="fill baseline" style="width:51.38%"></span></div>
+        </div>
+        <div class="metric">
+          <div class="metric-label"><span>Unseen equities</span><span>1,484 rows</span></div>
+          <div class="metric-values">49.8% <small>vs 51.68% baseline</small></div>
+          <div class="track" aria-hidden="true"><span class="fill model" style="width:49.8%"></span></div>
+          <div class="track" aria-hidden="true"><span class="fill baseline" style="width:51.68%"></span></div>
+        </div>
+        <div class="legend"><span><i class="model"></i> Model</span><span><i class="baseline"></i> Majority baseline</span></div>
+        <div class="warning">The model did not outperform the majority baseline in recorded out-of-sample tests. Scores are uncalibrated, not trading advice.</div>
+      </section>
     </section>
-    <p class="warning">Research only. The model did not outperform the majority baseline in recorded out-of-sample tests. Scores are uncalibrated and are not trading advice.</p>
+    <section aria-labelledby="workflow-title">
+      <h2 id="workflow-title" class="section-title">Inside the research terminal</h2>
+      <div class="workflow">
+        <article><span class="step">01 / DATA</span><h3>Historical prices</h3><p>Load completed daily equity bars and inspect the price chart.</p></article>
+        <article><span class="step">02 / MODEL</span><h3>Direction scoring</h3><p>Compute six features and run the serialized XGBoost classifier.</p></article>
+        <article><span class="step">03 / EVIDENCE</span><h3>Transparent evaluation</h3><p>Review the model's limitations and recorded baseline comparison.</p></article>
+      </div>
+      <p class="disclosure"><strong>About this site:</strong> This is a static project overview. The interactive prediction app requires a Python FastAPI backend. See the repository for setup and deployment instructions.</p>
+    </section>
   </main>
+  <footer><div class="shell">StockLab · Experimental research only · <a href="https://github.com/BreakingMach/StockLab">Project repository</a></div></footer>
 </body>
 </html>

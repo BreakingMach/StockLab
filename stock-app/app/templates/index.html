@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Equity Research Terminal — Experimental Direction Scorer</title>
+  <title>StockLab | Equity Research Terminal</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -12,14 +12,25 @@
   <header class="terminal-topbar">
     <div class="container topbar-inner">
       <div class="brand-cluster">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M7 22V12M16 25V6M25 16V9"/>
+              <rect x="4" y="14" width="6" height="6" rx="1" fill="currentColor" stroke="none"/>
+              <rect x="13" y="10" width="6" height="10" rx="1" fill="currentColor" stroke="none"/>
+              <rect x="22" y="11" width="6" height="3" rx="1" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <div>
+            <h1>StockLab</h1>
+            <p class="subtitle">Equity Research Terminal</p>
+          </div>
+        </div>
         <div class="brand-badges">
           <span class="badge badge-caution">Experimental Research</span>
           <span class="badge badge-neutral">Equities Only</span>
+          <span class="badge badge-neutral">XGBoost</span>
         </div>
-        <h1>Equity Research Terminal</h1>
-        <p class="subtitle">
-          Historical Yahoo daily OHLC &amp; pooled XGBoost next-session direction scorer
-        </p>
       </div>
 
       <div class="topbar-controls">
@@ -121,23 +132,30 @@
 
     <div class="terminal-grid">
       <div class="main-column">
-        <section aria-labelledby="chart-panel-heading" class="panel chart-panel">
+        <section aria-label="Historical daily price chart" class="panel chart-panel">
         <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
-          <div class="empty-grid-art" aria-hidden="true">
-            <div class="empty-grid-line"></div>
-            <div class="empty-grid-line"></div>
-            <div class="empty-grid-line"></div>
+          <div class="empty-panel-header"><span>Market chart</span><span class="empty-status">Awaiting ticker</span></div>
+          <div class="empty-body">
+            <span class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 7v34h33"/><path d="M17 27V13m9 20V18m9 4V8"/>
+                <rect x="14" y="17" width="6" height="7" rx="1"/><rect x="23" y="22" width="6" height="8" rx="1"/><rect x="32" y="12" width="6" height="7" rx="1"/>
+              </svg>
+            </span>
+            <h2>Explore an equity</h2>
+            <p class="empty-lead">
+              No ticker loaded yet. Enter a symbol above to view the Historical Daily Candlestick Chart,
+              the model's next-session score and evidence.
+            </p>
+            <p class="empty-note">
+              Real completed daily adjusted bars only. No placeholder or synthetic market data is shown here.
+            </p>
           </div>
-          <h2 id="chart-panel-heading">Historical Daily Candlestick Chart</h2>
-          <p class="empty-lead">
-            No ticker loaded yet. Enter a Yahoo Finance equity symbol above to display completed
-            daily adjusted OHLC bars and the experimental next-session score.
-          </p>
-          <p class="empty-note">
-            No placeholder or synthetic market data is shown here. All plotted bars come directly
-            from completed Yahoo Finance history (<code>auto_adjust=True</code>) with today's
-            partial bar excluded.
-          </p>
+          <div class="empty-workflow">
+            <div><span class="workflow-number">01</span><strong>Choose a ticker</strong><small>Use an equity symbol</small></div>
+            <div><span class="workflow-number">02</span><strong>Inspect the chart</strong><small>Completed daily history</small></div>
+            <div><span class="workflow-number">03</span><strong>Review the evidence</strong><small>Features and limitations</small></div>
+          </div>
         </div>
 
         <div id="chart-content" class="{% if not result %}is-hidden{% endif %}">
@@ -616,34 +634,6 @@
           {% endif %}
         </section>
 
-        <section id="xagusd-card" aria-labelledby="xagusd-heading" class="panel xagusd-card">
-          <div class="score-panel-top">
-            <h2 id="xagusd-heading">Spot XAG/USD Research</h2>
-            <span class="badge badge-warn">Unavailable · Config Required</span>
-          </div>
-          <p class="xagusd-reason">{{ xagusd_status.reason }}</p>
-          <p class="xagusd-policy">
-            <strong>Non-Substitution:</strong> {{ xagusd_status.non_substitution_policy }}
-          </p>
-          <details class="xagusd-details">
-            <summary>Required Configuration &amp; Provider Options</summary>
-            <ul class="xagusd-req-list">
-              {% for req in xagusd_status.requirements %}
-                <li>{{ req }}</li>
-              {% endfor %}
-            </ul>
-            <div class="xagusd-providers">
-              {% for opt in xagusd_status.provider_options %}
-                <div class="provider-row">
-                  <strong>{{ opt.name }}</strong>
-                  <span class="mono">{{ opt.env_var }} · {{ opt.host }}</span>
-                  <p>{{ opt.notes }}</p>
-                </div>
-              {% endfor %}
-            </div>
-          </details>
-        </section>
-
         <section aria-labelledby="provenance-heading" class="panel provenance-card">
           <h2 id="provenance-heading">Model Evidence &amp; Limitations</h2>
           <p class="provenance-intro">
@@ -658,6 +648,9 @@
               trailed naive majority-class accuracy:
             </p>
 
+            <div class="bench-legend" aria-label="Benchmark colors">
+              <span><i class="key-model"></i> Model</span><span><i class="key-baseline"></i> Majority baseline</span>
+            </div>
             <div class="bench-item">
               <div class="bench-labels">
                 <span>Seen symbols (MSFT, JPM, INFY.NS, HINDCOPPER.NS)</span>
@@ -717,6 +710,34 @@
             </div>
           </dl>
         </section>
+        <section id="xagusd-card" aria-labelledby="xagusd-heading" class="panel xagusd-card">
+          <div class="score-panel-top">
+            <h2 id="xagusd-heading">Spot XAG/USD Research</h2>
+            <span class="badge badge-warn">Unavailable · Config Required</span>
+          </div>
+          <p class="xagusd-reason">{{ xagusd_status.reason }}</p>
+          <p class="xagusd-policy">
+            <strong>Non-Substitution:</strong> {{ xagusd_status.non_substitution_policy }}
+          </p>
+          <details class="xagusd-details">
+            <summary>Required Configuration &amp; Provider Options</summary>
+            <ul class="xagusd-req-list">
+              {% for req in xagusd_status.requirements %}
+                <li>{{ req }}</li>
+              {% endfor %}
+            </ul>
+            <div class="xagusd-providers">
+              {% for opt in xagusd_status.provider_options %}
+                <div class="provider-row">
+                  <strong>{{ opt.name }}</strong>
+                  <span class="mono">{{ opt.env_var }} · {{ opt.host }}</span>
+                  <p>{{ opt.notes }}</p>
+                </div>
+              {% endfor %}
+            </div>
+          </details>
+        </section>
+
       </aside>
     </div>
   </main>
@@ -724,7 +745,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p>
-        Equity Research Terminal · Uncalibrated experimental model · Historical bars only · Not investment or trading advice.
+        StockLab · Equity Research Terminal · Uncalibrated experimental model · Historical bars only · Not investment or trading advice.
       </p>
     </div>
   </footer>
