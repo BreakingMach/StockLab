@@ -1493,3 +1493,14 @@ body {isolation:isolate}
 .method td,.method th{border-bottom:1px solid var(--border);padding:10px}
 @media(max-width:1060px){#decision:not(.is-hidden){grid-template-columns:1fr 1fr}}
 @media(max-width:600px){#decision:not(.is-hidden){grid-template-columns:1fr;padding:14px;gap:12px}#decision>div{gap:3px}}
+
+#pulse h2 {font-size:18px;margin:0}
+#pulse-symbol {float:right;color:var(--focus-ring);font:600 15px Consolas,monospace}
+#pulse p,#pulse dt,.pulse-row span {font-size:13px;color:var(--text-secondary)}
+#pulse dl {margin:16px 0 0}
+#pulse dl div,.pulse-row {display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+#pulse dl div {border-top:1px solid var(--border);padding:10px 0}
+#pulse dd {font-weight:600;margin:0}
+.pulse-track {position:relative;height:5px;background:var(--border-strong);border-radius:5px;margin:12px 5px}
+#pulse-pin {position:absolute;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border:2px solid var(--bg-surface);border-radius:50%;background:var(--focus-ring)}
+@media(max-width:959px){#pulse {order:2}.terminal-grid .news-panel {order:3}}

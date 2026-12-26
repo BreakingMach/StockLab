@@ -81,6 +81,7 @@
   }
 
   function setBusy(isBusy) {
+    if (isBusy) document.getElementById("pulse").classList.add("is-hidden");
     if (isBusy) document.getElementById("decision").classList.add("is-hidden");
     submitBtn.disabled = false;
     submitBtn.setAttribute("aria-busy", isBusy ? "true" : "false");
@@ -424,7 +425,37 @@
     }
   }
 
+  function renderPulse(data) {
+    const panel = document.getElementById("pulse");
+    const set = (key, text) => { document.getElementById("pulse-" + key).textContent = text; };
+    const prices = (data.recent_series || []).slice(-20).map(point => point.close);
+    panel.classList.add("is-hidden");
+    if (prices.length < 20 || !prices.every(value => Number.isFinite(value) && value > 0)) return;
+    const low = Math.min(...prices), high = Math.max(...prices), last = prices[19];
+    const pct = high === low ? 50 : 100 * (last - low) / (high - low);
+    set("symbol", data.symbol);
+    set("date", "Adjusted close " + formatPrice(last) + " · " + data.latest_data_date);
+    set("pct", high === low ? "Flat" : pct.toFixed(0) + "%");
+    document.getElementById("pulse-pin").style.left = pct + "%";
+    set("low",formatPrice(low));
+    set("high",formatPrice(high));
+    const ret = 100 * (last / prices[14] - 1);
+    set("return", (ret > 0 ? "+" : "") + ret.toFixed(2) + "%");
+    const vol = data.features.find(f => f.name === "volatility_20");
+    set("vol",vol ? (100 * vol.value).toFixed(2) + "%" : "Unavailable");
+    const bars = (data.chart?.bars || []).slice(-21);
+    let ratio = "Unavailable";
+    if (bars.length === 21 && bars.every(b => Number.isFinite(b.volume) && b.volume >= 0)
+        && bars.every((b,i) => b.date === data.recent_series.at(i - 21)?.date)) {
+      const average = bars.slice(0,20).reduce((sum,b) => sum + b.volume,0) / 20;
+      if (average > 0) ratio = (bars[20].volume / average).toFixed(2) + "×";
+    }
+    set("ratio", ratio);
+    panel.classList.remove("is-hidden");
+  }
+
   function renderResult(data) {
+    renderPulse(data);
     state.payload = data;
     state.activeIndex = -1;
     input.removeAttribute("aria-invalid");
@@ -811,6 +842,7 @@
       const initialPayload = JSON.parse(initialScript.textContent || "");
       if (initialPayload && initialPayload.chart) {
         state.payload = initialPayload;
+        renderPulse(initialPayload);
         bindChartControls();
         renderInteractiveChart();
       }
@@ -845,22 +877,3 @@
   }
 })();
 
-async function refreshSilver() {
-  const label = document.getElementById("silver-state");
-  const price = document.getElementById("silver-price");
-  const stamp = document.getElementById("silver-asof");
-  try {
-    const response = await fetch("/api/spot/silver", {cache:"no-store", signal:AbortSignal.timeout(12000)});
-    const quote = await response.json();
-    if (!response.ok || !Number.isFinite(quote.price)) throw Error();
-    price.textContent = quote.price.toFixed(3);
-    label.textContent = quote.status === "recent" ? "Latest quote" : "Delayed";
-    stamp.textContent = "As of " + new Date(quote.updated).toLocaleString();
-  } catch {
-    label.textContent = "Unavailable";
-    price.textContent = "—";
-    stamp.textContent = "No verified quote. Retrying in one minute.";
-  }
-}
-refreshSilver();
-setInterval(() => { if (!document.hidden) refreshSilver(); }, 60000);

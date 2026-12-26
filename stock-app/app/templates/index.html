@@ -608,7 +608,7 @@
             <div class="score-metric score-down">Flat or lower<strong id="cal-down" class="score-value">{{ result.calibrated.flat_or_down_label if result else "" }}</strong></div>
           </div>
           <p id="bias-note">{{ result.calibrated.bias_note if result else "" }}</p>
-          <p>No reliable directional edge. News sentiment and silver prices are independent of this forecast.</p>
+          <p>No reliable directional edge. The probability uses prices alone. The combined signal also uses news.</p>
           <a href="/model">See methodology and performance ↗</a>
         </section>
         <section
@@ -679,38 +679,18 @@
           {% endif %}
         </section>
 
-        <section id="xagusd-card" aria-labelledby="xagusd-heading" class="panel xagusd-card">
-          <div class="score-panel-top">
-            <h2 id="xagusd-heading">Spot XAG/USD Research</h2>
-            <span class="badge badge-neutral" id="silver-state">Checking quote</span>
-          </div>
-          <div class="metal"><strong id="silver-price" aria-live="polite">—</strong> USD / troy oz</div>
-          <p id="silver-asof">Awaiting a timestamped silver quote</p>
-          <p class="session-caveat"><a href="https://gold-api.com/assets/silver" target="_blank" rel="noopener noreferrer">Gold API</a> · Indicative spot quote · Refreshes every minute. No equity forecast is applied to silver.</p>
-          <details><summary>Historical data requirements</summary>
-          <p>Historical silver bars and forecasts require a separate provider and model.</p>
-          <p class="xagusd-policy">
-            <strong>Non-Substitution:</strong> {{ xagusd_status.non_substitution_policy }}
-          </p>
-          <details class="xagusd-details">
-            <summary>Required Configuration &amp; Provider Options</summary>
-            <ul class="xagusd-req-list">
-              {% for req in xagusd_status.requirements %}
-                <li>{{ req }}</li>
-              {% endfor %}
-            </ul>
-            <div class="xagusd-providers">
-              {% for opt in xagusd_status.provider_options %}
-                <div class="provider-row">
-                  <strong>{{ opt.name }}</strong>
-                  <span class="mono">{{ opt.env_var }} · {{ opt.host }}</span>
-                  <p>{{ opt.notes }}</p>
-                </div>
-              {% endfor %}
-            </div>
-          </details></details>
+        <section id="pulse" class="panel is-hidden" aria-live="polite">
+          <h2>Market pulse <span id="pulse-symbol"></span></h2>
+          <p id="pulse-date"></p>
+          <div class="pulse-row"><span>20-session closing range</span><b id="pulse-pct"></b></div>
+          <div class="pulse-track"><i id="pulse-pin"></i></div>
+          <div class="pulse-row"><b id="pulse-low"></b><b id="pulse-high"></b></div>
+          <dl>
+            <div><dt>5-session return</dt><dd id="pulse-return"></dd></div>
+            <div><dt>Daily volatility · 20 sessions</dt><dd id="pulse-vol"></dd></div>
+            <div><dt>Volume vs prior 20 avg.</dt><dd id="pulse-ratio"></dd></div>
+          </dl>
         </section>
-
       </aside>
     </div>
   </main>
