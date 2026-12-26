@@ -1,0 +1,251 @@
+"""FastAPI endpoint, SSR UI, accessibility, disclaimer, and error-handling tests."""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import FEATURE_COLUMNS
+from app.errors import DataProviderError, SymbolNotFoundError
+from app.main import create_app
+
+
+class FakeHistoryFetcher:
+    """Deterministic in-memory market data stub for HTTP/UI tests."""
+
+    def __init__(self, frames: dict[str, pd.DataFrame]) -> None:
+        self.frames = frames
+
+    def fetch_daily_history(self, symbol: str, *, period: str = "6mo") -> pd.DataFrame:
+        if symbol == "ERR502":
+            raise DataProviderError("Simulated upstream failure", detail="502 test")
+        if symbol not in self.frames:
+            raise SymbolNotFoundError(f"No data for {symbol}")
+        return self.frames[symbol]
+
+
+def _build_recent_frame(
+    n_completed: int,
+    *,
+    tz: str = "America/New_York",
+    include_today: bool = True,
+    days_ago_offset: int = 1,
+) -> tuple[pd.DataFrame, str]:
+    now_local = pd.Timestamp.now(tz=tz).normalize()
+    last_completed = now_local - pd.Timedelta(days=days_ago_offset)
+    dates = pd.bdate_range(end=last_completed, periods=n_completed, tz=tz)
+    closes = [150.0 + i * 0.5 + ((i % 4) - 1.5) * 0.9 for i in range(len(dates))]
+    df = pd.DataFrame({"Close": closes}, index=dates)
+    expected_latest_date = dates[-1].date().isoformat()
+    if include_today:
+        today_bar = pd.DataFrame({"Close": [9999.0]}, index=pd.DatetimeIndex([now_local]))
+        df = pd.concat([df, today_bar])
+    return df, expected_latest_date
+
+
+def _make_test_client() -> tuple[TestClient, str]:
+    aapl_df, aapl_latest = _build_recent_frame(45, include_today=True)
+    msft_df, _ = _build_recent_frame(45, include_today=False)
+    short_df, _ = _build_recent_frame(12, include_today=False)
+    stale_df, _ = _build_recent_frame(30, include_today=False, days_ago_offset=20)
+    frames = {
+        "AAPL": aapl_df,
+        "MSFT": msft_df,
+        "SHORTCO": short_df,
+        "STALECO": stale_df,
+        "EMPTYCO": pd.DataFrame(),
+    }
+    app = create_app(fetcher=FakeHistoryFetcher(frames))
+    return TestClient(app), aapl_latest
+
+
+def test_health_and_provenance_endpoints() -> None:
+    client, _ = _make_test_client()
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    h_body = health.json()
+    assert h_body["status"] == "ok"
+    assert h_body["model_loaded"] is True
+    assert h_body["features_in_order"] == list(FEATURE_COLUMNS)
+
+    prov = client.get("/api/provenance")
+    assert prov.status_code == 200
+    p_body = prov.json()
+    assert p_body["refit_through"] == "2026-12-23"
+    assert p_body["train_symbols"] == ["MSFT", "JPM", "INFY.NS", "HINDCOPPER.NS"]
+
+
+def test_index_renders_disclaimers_accessibility_and_static_assets() -> None:
+    client, _ = _make_test_client()
+
+    resp = client.get("/")
+    assert resp.status_code == 200
+    html = resp.text
+    assert 'lang="en"' in html
+    assert 'for="symbol-input"' in html
+    assert 'aria-describedby="symbol-hint"' in html
+    assert "Uncalibrated" in html
+    assert "Experimental" in html
+    assert "Not Trading Advice" in html
+    assert "50.0% vs 51.38%" in html
+    assert "51.35%" in html
+    assert "49.8% vs 51.68%" in html
+    assert "XAGUSD" in html
+    assert 'href="/static/styles.css"' in html
+    assert 'src="/static/app.js"' in html
+    assert "http://testserver/static/" not in html
+
+    css = client.get("/static/styles.css")
+    assert css.status_code == 200
+    assert "--bg-page" in css.text
+
+    js = client.get("/static/app.js")
+    assert js.status_code == 200
+    assert "/api/predict" in js.text
+
+
+def test_api_predict_success_and_cohort_labels() -> None:
+    client, expected_aapl_date = _make_test_client()
+
+    res_aapl = client.post("/api/predict", json={"symbol": " aapl "})
+    assert res_aapl.status_code == 200
+    data = res_aapl.json()
+    assert data["symbol"] == "AAPL"
+    assert data["latest_data_date"] == expected_aapl_date
+    assert data["excluded_today_bars"] == 1
+    assert data["completed_bars_used"] == 45
+    assert data["is_training_symbol"] is False
+    assert data["feature_order"] == list(FEATURE_COLUMNS)
+    assert [f["name"] for f in data["features"]] == list(FEATURE_COLUMNS)
+    assert 0.0 < data["up_score"] < 1.0
+    assert data["up_score"] + data["down_or_flat_score"] == pytest.approx(1.0, abs=1e-6)
+    assert "uncalibrated" in data["score_disclaimer"].lower()
+    assert "50.0% vs 51.38%" in data["generalization_warning"]
+    assert "51.35%" in data["generalization_warning"]
+    assert data["chart"]["bars_count"] == 45
+
+    res_msft = client.post("/api/predict", json={"symbol": "MSFT"})
+    assert res_msft.status_code == 200
+    assert res_msft.json()["is_training_symbol"] is True
+
+
+def test_ssr_post_form_and_query_string_and_xss_escaping() -> None:
+    client, _ = _make_test_client()
+
+    res_post = client.post("/", data={"symbol": "MSFT"})
+    assert res_post.status_code == 200
+    assert "MSFT" in res_post.text
+    assert "Uncalibrated Experimental Score" in res_post.text
+    assert "Next-session adjusted close return &gt; 0" in res_post.text
+    assert "<svg" in res_post.text
+
+    res_xag = client.get("/?symbol=XAGUSD")
+    assert res_xag.status_code == 422
+    assert "XAGUSD spot was unavailable from the tested Yahoo endpoint" in res_xag.text
+
+    res_xss = client.post("/", data={"symbol": "<script>alert(1)</script>"})
+    assert res_xss.status_code == 400
+    assert "<script>alert(1)</script>" not in res_xss.text
+    assert "<SCRIPT>ALERT(1)</SCRIPT>" not in res_xss.text
+    assert "&lt;SCRIPT&gt;ALERT(1)&lt;/SCRIPT&gt;" in res_xss.text
+
+
+@pytest.mark.parametrize(
+    ("symbol", "expected_status", "expected_code"),
+    [
+        ("", 400, "invalid_symbol"),
+        ("AAPL$", 400, "invalid_symbol"),
+        ("XAGUSD", 422, "unsupported_instrument"),
+        ("SI=F", 422, "unsupported_instrument"),
+        ("^GSPC", 422, "unsupported_instrument"),
+        ("MISSING", 404, "symbol_not_found"),
+        ("EMPTYCO", 422, "insufficient_data"),
+        ("SHORTCO", 422, "insufficient_data"),
+        ("STALECO", 422, "stale_data"),
+        ("ERR502", 502, "data_provider_error"),
+    ],
+)
+def test_api_predict_error_responses(
+    symbol: str, expected_status: int, expected_code: str
+) -> None:
+    client, _ = _make_test_client()
+    resp = client.post("/api/predict", json={"symbol": symbol})
+    assert resp.status_code == expected_status
+    body = resp.json()
+    assert body["error"]["code"] == expected_code
+    assert body["error"]["message"]
+
+
+def test_create_app_with_missing_model_and_chart_edge_cases(tmp_path) -> None:
+    from app.chart import build_sparkline_geometry
+    from app.config import Settings
+    from app.errors import ModelLoadError
+    from app.features import PricePoint
+
+    bad_settings = Settings(
+        model_path=tmp_path / "missing_model.json",
+        max_staleness_days=10,
+        history_period="6mo",
+    )
+    with pytest.raises(ModelLoadError):
+        create_app(settings=bad_settings)
+
+    assert build_sparkline_geometry(()) is None
+    assert build_sparkline_geometry((PricePoint("2026-12-23", 100.0),)) is None
+    flat_chart = build_sparkline_geometry(
+        (PricePoint("2026-12-22", 100.0), PricePoint("2026-12-23", 100.0))
+    )
+    assert flat_chart is not None
+    assert flat_chart["window_change_formatted"] == "0.00%"
+
+
+def test_api_predict_returns_503_when_yfinance_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+    import sys
+
+    real_import = builtins.__import__
+
+    def fake_import(name: str, *args, **kwargs):
+        if name == "yfinance":
+            raise ImportError("No module named 'yfinance'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "yfinance", raising=False)
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+    app = create_app()
+    client = TestClient(app)
+    resp = client.post("/api/predict", json={"symbol": "AAPL"})
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "data_provider_unavailable"
+
+
+def test_render_config_paths_and_dependency_constraints() -> None:
+    from pathlib import Path
+    import yaml
+    from app.config import DEFAULT_MODEL_PATH
+    from app.main import STATIC_DIR, TEMPLATES_DIR
+
+    app_root = Path(__file__).resolve().parent.parent
+    assert DEFAULT_MODEL_PATH.exists()
+    assert STATIC_DIR.is_dir()
+    assert TEMPLATES_DIR.is_dir()
+
+    render_cfg = yaml.safe_load((app_root / "render.yaml").read_text(encoding="utf-8"))
+    svc = render_cfg["services"][0]
+    assert svc["runtime"] == "python"
+    assert svc["buildCommand"] == "pip install -r requirements.txt"
+    assert "--proxy-headers" in svc["startCommand"]
+    assert "uvicorn app.main:app" in svc["startCommand"]
+    assert svc["healthCheckPath"] == "/health"
+
+    procfile = (app_root / "Procfile").read_text(encoding="utf-8").strip()
+    assert procfile == f"web: {svc['startCommand']}"
+
+    reqs = (app_root / "requirements.txt").read_text(encoding="utf-8")
+    assert "xgboost>=3.2.0,<4.0.0" in reqs
+    assert "yfinance>=0.2.58" in reqs

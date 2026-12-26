@@ -1,0 +1,211 @@
+"""FastAPI application entrypoint and HTTP/API routes."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Form, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+
+from app.chart import build_sparkline_geometry
+from app.config import (
+    DISCLAIMER_HEADLINE,
+    DISCLAIMER_SCORE_LABEL,
+    EXAMPLE_SYMBOLS,
+    FEATURE_COLUMNS,
+    GENERALIZATION_WARNING,
+    MODEL_PROVENANCE,
+    NON_SUBSTITUTION_NOTICE,
+    Settings,
+    get_settings,
+)
+from app.errors import AppError
+from app.market_data import HistoryFetcher, YFinanceHistoryFetcher
+from app.model import DirectionModel
+from app.service import PredictionResult, PredictionService
+
+APP_DIR = Path(__file__).resolve().parent
+TEMPLATES_DIR = APP_DIR / "templates"
+STATIC_DIR = APP_DIR / "static"
+
+
+class PredictRequest(BaseModel):
+    """JSON request body for POST /api/predict."""
+
+    symbol: str = Field(..., max_length=64)
+
+
+def _base_template_context(request: Request) -> dict[str, Any]:
+    """Return shared read-only template context used on all HTML responses."""
+    return {
+        "request": request,
+        "example_symbols": EXAMPLE_SYMBOLS,
+        "disclaimer_headline": DISCLAIMER_HEADLINE,
+        "disclaimer_score_label": DISCLAIMER_SCORE_LABEL,
+        "generalization_warning": GENERALIZATION_WARNING,
+        "non_substitution_notice": NON_SUBSTITUTION_NOTICE,
+        "provenance": MODEL_PROVENANCE,
+        "feature_columns": FEATURE_COLUMNS,
+    }
+
+
+def _result_payload_for_view(result: PredictionResult) -> dict[str, Any]:
+    """Attach SVG sparkline geometry to the prediction payload."""
+    payload = result.to_api_dict()
+    payload["latest_adjusted_close_formatted"] = result.latest_adjusted_close_formatted
+    payload["chart"] = build_sparkline_geometry(result.recent_series)
+    return payload
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    model: DirectionModel | None = None,
+    fetcher: HistoryFetcher | None = None,
+) -> FastAPI:
+    """Create and configure the FastAPI research application."""
+    resolved_settings = settings or get_settings()
+    loaded_model = model or DirectionModel.load_from_path(resolved_settings.model_path)
+    resolved_fetcher = fetcher or YFinanceHistoryFetcher()
+    service = PredictionService(
+        model=loaded_model,
+        fetcher=resolved_fetcher,
+        history_period=resolved_settings.history_period,
+        max_staleness_days=resolved_settings.max_staleness_days,
+    )
+
+    app = FastAPI(
+        title="Pooled Equity Direction Research App",
+        version="1.0.0",
+        description=(
+            "Experimental next-session adjusted-close direction scorer reproducing the "
+            "pooled XGBoost research pipeline. Research only, not trading advice."
+        ),
+    )
+    app.state.settings = resolved_settings
+    app.state.model = loaded_model
+    app.state.service = service
+
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        if request.url.path.startswith("/api/"):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": {
+                        "code": "invalid_request",
+                        "message": "Provide a JSON body with a 'symbol' string.",
+                        "detail": str(exc.errors()),
+                    }
+                },
+            )
+        return JSONResponse(status_code=422, content={"detail": exc.errors()})
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        """Health endpoint used by Render and local smoke checks."""
+        return {
+            "status": "ok",
+            "model_loaded": True,
+            "model_file": loaded_model.model_path.name,
+            "features_in_order": list(FEATURE_COLUMNS),
+            "disclaimer": DISCLAIMER_SCORE_LABEL,
+            "generalization_warning": GENERALIZATION_WARNING,
+        }
+
+    @app.get("/api/provenance")
+    def api_provenance() -> dict[str, Any]:
+        """Return model provenance, evaluation metrics, and research limitations."""
+        return dict(MODEL_PROVENANCE)
+
+    @app.post("/api/predict")
+    def api_predict(payload: PredictRequest) -> JSONResponse:
+        """Validate ticker, fetch completed daily history via yfinance, and return score."""
+        try:
+            result = service.predict(payload.symbol)
+        except AppError as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={
+                    "error": {
+                        "code": exc.code,
+                        "message": exc.message,
+                        "detail": exc.detail,
+                    }
+                },
+            )
+        return JSONResponse(status_code=200, content=_result_payload_for_view(result))
+
+    @app.get("/", response_class=HTMLResponse)
+    def index_get(
+        request: Request,
+        symbol: str | None = Query(default=None),
+    ) -> HTMLResponse:
+        """Render the research workbench page, optionally scoring a ?symbol= query."""
+        context = _base_template_context(request)
+        cleaned = (symbol or "").strip().upper()
+        context["symbol"] = cleaned
+        context["result"] = None
+        context["error"] = None
+        status_code = 200
+
+        if symbol is not None and cleaned != "":
+            try:
+                res = service.predict(cleaned)
+                context["symbol"] = res.symbol
+                context["result"] = _result_payload_for_view(res)
+            except AppError as exc:
+                context["error"] = {
+                    "code": exc.code,
+                    "message": exc.message,
+                    "detail": exc.detail,
+                }
+                status_code = exc.status_code
+
+        return templates.TemplateResponse(
+            request=request, name="index.html", context=context, status_code=status_code
+        )
+
+    @app.post("/", response_class=HTMLResponse)
+    def index_post(
+        request: Request,
+        symbol: str = Form(default=""),
+    ) -> HTMLResponse:
+        """Handle progressive-enhancement HTML form submissions without JavaScript."""
+        context = _base_template_context(request)
+        cleaned = (symbol or "").strip().upper()
+        context["symbol"] = cleaned
+        context["result"] = None
+        context["error"] = None
+        status_code = 200
+
+        try:
+            res = service.predict(symbol)
+            context["symbol"] = res.symbol
+            context["result"] = _result_payload_for_view(res)
+        except AppError as exc:
+            context["error"] = {
+                "code": exc.code,
+                "message": exc.message,
+                "detail": exc.detail,
+            }
+            status_code = exc.status_code
+
+        return templates.TemplateResponse(
+            request=request, name="index.html", context=context, status_code=status_code
+        )
+
+    return app
+
+
+app = create_app()

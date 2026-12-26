@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Equity Direction Research Workbench — Experimental Model</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="badge badge-caution">Experimental Research</span>
+        <h1>Equity Next-Session Direction Scorer</h1>
+        <p class="subtitle">
+          Pooled XGBoost classifier on 6 adjusted-close price &amp; volatility features
+        </p>
+      </div>
+      <div class="header-actions">
+        <button
+          type="button"
+          id="theme-toggle"
+          class="btn-secondary"
+          aria-pressed="false"
+          aria-label="Toggle color theme"
+        >
+          <span id="theme-toggle-label">Theme: Auto</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-layout">
+    <section
+      aria-labelledby="disclaimer-heading"
+      class="card banner-caution"
+    >
+      <div class="banner-header">
+        <span class="caution-icon" aria-hidden="true">!</span>
+        <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
+      </div>
+      <p class="banner-lead">
+        {{ disclaimer_score_label }}
+      </p>
+      <p class="banner-meta">
+        <strong>Unproven Generalization:</strong> {{ generalization_warning }}
+      </p>
+      <p class="banner-meta">
+        <strong>Strict Equity Scope:</strong> {{ non_substitution_notice }}
+      </p>
+    </section>
+
+    <div class="workspace-grid">
+      <section aria-labelledby="query-heading" class="card query-card">
+        <h2 id="query-heading">Score a Yahoo Finance Equity Ticker</h2>
+
+        <form id="predict-form" method="post" action="/" class="query-form" novalidate>
+          <div class="field-group">
+            <label for="symbol-input" class="field-label">
+              Yahoo Finance equity symbol
+            </label>
+            <div class="input-row">
+              <input
+                id="symbol-input"
+                name="symbol"
+                type="text"
+                value="{{ symbol }}"
+                placeholder="e.g. AAPL, MSFT, INFY.NS"
+                maxlength="20"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                aria-describedby="symbol-hint"
+                {% if error %}aria-invalid="true"{% endif %}
+                required
+              />
+              <button type="submit" id="submit-btn" class="btn-primary">
+                <span class="btn-label">Estimate Score</span>
+              </button>
+            </div>
+            <p id="symbol-hint" class="field-hint">
+              Equities only (adjusted daily close via <code>yfinance</code>,
+              <code>auto_adjust=True</code>). Today's partial bar is excluded.
+              <code>XAGUSD</code>, FX (<code>=X</code>), futures (<code>=F</code>), and
+              indices (<code>^...</code>) are rejected without substitution.
+            </p>
+          </div>
+        </form>
+
+        <div class="examples-bar" aria-label="Sample equity tickers">
+          <span class="examples-label">Examples:</span>
+          <div class="chip-list">
+            {% for ex in example_symbols %}
+              <button
+                type="button"
+                class="chip"
+                data-symbol="{{ ex }}"
+              >{{ ex }}</button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div
+          id="status-banner"
+          class="status-banner {% if not error %}is-hidden{% endif %}"
+          role="alert"
+          aria-live="assertive"
+        >
+          {% if error %}
+            <div class="status-badge">Error: {{ error.code }}</div>
+            <p class="status-message" id="error-message">{{ error.message }}</p>
+            {% if error.detail %}
+              <p class="status-detail" id="error-detail">{{ error.detail }}</p>
+            {% endif %}
+          {% endif %}
+        </div>
+
+        <div
+          id="loading-banner"
+          class="loading-banner is-hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Fetching completed daily history from Yahoo Finance and computing 6 model features…</span>
+        </div>
+
+        <section
+          id="result-section"
+          aria-labelledby="result-heading"
+          aria-live="polite"
+          class="result-panel {% if not result %}is-hidden{% endif %}"
+        >
+          {% if result %}
+            <div class="result-top">
+              <div>
+                <div class="result-title-row">
+                  <h3 id="result-heading" class="result-symbol">{{ result.symbol }}</h3>
+                  <span class="badge {% if result.is_training_symbol %}badge-warn{% else %}badge-neutral{% endif %}">
+                    {% if result.is_training_symbol %}
+                      Training-pool symbol (in-sample refit)
+                    {% else %}
+                      Unseen symbol (out-of-sample)
+                    {% endif %}
+                  </span>
+                </div>
+                <p class="result-subnote">{{ result.symbol_cohort_note }}</p>
+              </div>
+              <dl class="meta-pills">
+                <div class="meta-pill">
+                  <dt>Latest Completed Bar</dt>
+                  <dd class="mono tabular">{{ result.latest_data_date }}</dd>
+                </div>
+                <div class="meta-pill">
+                  <dt>Adjusted Close</dt>
+                  <dd class="mono tabular">{{ result.latest_adjusted_close_formatted }}</dd>
+                </div>
+                <div class="meta-pill">
+                  <dt>Completed Bars</dt>
+                  <dd class="mono tabular">{{ result.completed_bars_used }}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="score-card">
+              <div class="score-header">
+                <span class="badge badge-caution">Uncalibrated Experimental Score</span>
+                <span class="score-target">Target: Next-session adjusted close return &gt; 0</span>
+              </div>
+
+              <div class="score-grid">
+                <div class="score-metric score-up">
+                  <span class="score-label">Next-session higher score</span>
+                  <strong class="score-value tabular">{{ result.up_percent }}</strong>
+                </div>
+                <div class="score-metric score-down">
+                  <span class="score-label">Unchanged or lower score</span>
+                  <strong class="score-value tabular">{{ result.down_or_flat_percent }}</strong>
+                </div>
+              </div>
+
+              <div
+                class="split-bar"
+                role="img"
+                aria-label="Uncalibrated up score {{ result.up_percent }} versus unchanged or lower score {{ result.down_or_flat_percent }}"
+              >
+                <div class="split-bar-up" style="width: {{ result.up_percent }}"></div>
+              </div>
+
+              <p class="session-caveat">
+                {{ result.next_session_note }}
+                {% if result.excluded_today_bars > 0 %}
+                  ({{ result.excluded_today_bars }} in-progress bar(s) for today excluded.)
+                {% endif %}
+              </p>
+              <p class="disclaimer-inline">
+                <strong>Not trading advice:</strong> {{ result.score_disclaimer }}
+              </p>
+            </div>
+
+            {% if result.chart %}
+              <div class="chart-card">
+                <div class="chart-header">
+                  <h4>Recent Completed Adjusted Close ({{ result.chart.bars_count }} sessions)</h4>
+                  <span class="chart-summary mono tabular">
+                    {{ result.chart.start_date }} to {{ result.chart.end_date }}
+                    ({{ result.chart.window_change_formatted }})
+                  </span>
+                </div>
+                <div class="svg-wrap">
+                  <svg
+                    viewBox="0 0 {{ result.chart.width }} {{ result.chart.height }}"
+                    class="sparkline-svg"
+                    role="img"
+                    aria-label="Adjusted close trend for {{ result.symbol }} from {{ result.chart.start_date }} to {{ result.chart.end_date }}, low {{ result.chart.min_close_formatted }}, high {{ result.chart.max_close_formatted }}"
+                  >
+                    <title>{{ result.symbol }} recent completed daily adjusted close</title>
+                    <desc>Range from {{ result.chart.min_close_formatted }} to {{ result.chart.max_close_formatted }}</desc>
+                    <polygon class="spark-area" points="{{ result.chart.area_points }}" />
+                    <polyline class="spark-line" points="{{ result.chart.line_points }}" />
+                    <circle
+                      class="spark-dot"
+                      cx="{{ result.chart.last_x }}"
+                      cy="{{ result.chart.last_y }}"
+                      r="4.5"
+                    />
+                  </svg>
+                </div>
+                <div class="chart-bounds mono tabular">
+                  <span>Low: {{ result.chart.min_close_formatted }}</span>
+                  <span>High: {{ result.chart.max_close_formatted }}</span>
+                  <span>Latest ({{ result.latest_data_date }}): {{ result.latest_adjusted_close_formatted }}</span>
+                </div>
+              </div>
+            {% endif %}
+
+            <div class="features-card">
+              <h4>Exact Model Input Features (Latest Completed Session)</h4>
+              <div class="table-scroll">
+                <table class="features-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">Feature</th>
+                      <th scope="col">Definition</th>
+                      <th scope="col" class="num-col">Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for feat in result.features %}
+                      <tr>
+                        <td class="mono tabular">{{ loop.index }}</td>
+                        <td>
+                          <span class="feat-name mono">{{ feat.name }}</span>
+                          <span class="feat-label">{{ feat.label }}</span>
+                        </td>
+                        <td class="mono formula-cell">{{ feat.formula }}</td>
+                        <td class="mono tabular num-col">{{ feat.formatted }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {% endif %}
+        </section>
+      </section>
+
+      <aside aria-labelledby="provenance-heading" class="card provenance-card">
+        <h2 id="provenance-heading">Model Evidence &amp; Limitations</h2>
+        <p class="provenance-intro">
+          This interface reproduces the pooled XGBoost experiment in
+          <code>pooled-equity-research-draft.ipynb</code> using
+          <code>{{ provenance.model_file }}</code>.
+        </p>
+
+        <div class="benchmark-block">
+          <h3>2024+ Chronological Out-of-Sample Tests</h3>
+          <p class="benchmark-note">
+            Trained prior to <code>2023-12-15</code> on 4 equities; evaluated on 2024+ sessions.
+            Accuracy fell below the naive majority-class baseline on both splits:
+          </p>
+
+          <div class="bench-item">
+            <div class="bench-labels">
+              <span>Seen symbols (MSFT, JPM, INFY.NS, HINDCOPPER.NS)</span>
+              <strong class="tabular">50.0% vs 51.38% baseline</strong>
+            </div>
+            <div class="bench-bars" aria-hidden="true">
+              <div class="bench-track">
+                <div class="bench-fill model-fill" style="width: 50.0%"></div>
+              </div>
+              <div class="bench-track">
+                <div class="bench-fill base-fill" style="width: 51.38%"></div>
+              </div>
+            </div>
+            <p class="bench-stats tabular">
+              Notebook run: 2,968 rows · Log loss 0.6973 · Brier 0.2521 · Baseline 51.38% (51.35% in prior summary)
+            </p>
+          </div>
+
+          <div class="bench-item">
+            <div class="bench-labels">
+              <span>Unseen symbols (AAPL, RELIANCE.NS)</span>
+              <strong class="tabular">49.8% vs 51.68% baseline</strong>
+            </div>
+            <div class="bench-bars" aria-hidden="true">
+              <div class="bench-track">
+                <div class="bench-fill model-fill" style="width: 49.8%"></div>
+              </div>
+              <div class="bench-track">
+                <div class="bench-fill base-fill" style="width: 51.68%"></div>
+              </div>
+            </div>
+            <p class="bench-stats tabular">
+              Notebook run: 1,484 rows · Log loss 0.6984 · Brier 0.2525 · Baseline 51.68%
+            </p>
+          </div>
+        </div>
+
+        <dl class="provenance-list">
+          <div>
+            <dt>Deployed Artifact</dt>
+            <dd>
+              Refit on <code>{{ provenance.refit_rows }}</code> rows through
+              <code>{{ provenance.refit_through }}</code> across
+              <code>{{ provenance.train_symbols | join(", ") }}</code>.
+            </dd>
+          </div>
+          <div>
+            <dt>Exact Target</dt>
+            <dd><code>{{ provenance.target }}</code></dd>
+          </div>
+          <div>
+            <dt>Price Adjustment &amp; Cutoff</dt>
+            <dd>
+              <code>auto_adjust=True</code>; bars on or after today's midnight in the
+              exchange timezone are dropped before feature calculation.
+            </dd>
+          </div>
+          <div>
+            <dt>Minimum Valid History</dt>
+            <dd>21 completed daily bars (needed for 20-day return &amp; volatility).</dd>
+          </div>
+          <div>
+            <dt>Instrument Policy</dt>
+            <dd>
+              No substitution. <code>XAGUSD</code> spot was unavailable from the tested Yahoo
+              endpoint and is explicitly rejected rather than mapped to another asset.
+            </dd>
+          </div>
+        </dl>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        Stock Direction Research Workbench · Uncalibrated experimental model · Not investment or trading advice.
+      </p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

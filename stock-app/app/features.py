@@ -1,0 +1,198 @@
+"""Exact reproduction of the pooled equity model's feature and target pipeline."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from app.config import (
+    DEFAULT_MAX_STALENESS_DAYS,
+    FEATURE_COLUMNS,
+    MAX_SPARKLINE_BARS,
+    MIN_COMPLETED_BARS,
+)
+from app.errors import InsufficientDataError, StaleDataError
+
+
+@dataclass(frozen=True)
+class PricePoint:
+    """Single completed daily adjusted-close data point."""
+
+    date: str
+    close: float
+
+
+@dataclass(frozen=True)
+class InferenceFeatureResult:
+    """Validated latest completed-bar features and chart context for scoring."""
+
+    feature_row: pd.DataFrame
+    feature_values: dict[str, float]
+    latest_date: str
+    latest_close: float
+    completed_bars_count: int
+    excluded_today_bars_count: int
+    age_days: int
+    recent_series: tuple[PricePoint, ...]
+
+
+def _resolve_cutoff(index: pd.DatetimeIndex, as_of: pd.Timestamp | None) -> pd.Timestamp:
+    """Return midnight today in the index timezone so incomplete today bars are excluded."""
+    if as_of is None:
+        return pd.Timestamp.now(tz=index.tz).normalize()
+
+    ts = pd.Timestamp(as_of)
+    if index.tz is not None:
+        if ts.tzinfo is None:
+            ts = ts.tz_localize(index.tz)
+        else:
+            ts = ts.tz_convert(index.tz)
+    elif ts.tzinfo is not None:
+        ts = ts.tz_localize(None)
+    return ts.normalize()
+
+
+def normalize_price_frame(prices: pd.DataFrame) -> pd.DataFrame:
+    """Validate, flatten if needed, deduplicate, and chronologically sort price rows."""
+    if prices is None or not isinstance(prices, pd.DataFrame) or prices.empty:
+        raise InsufficientDataError("No historical price rows were returned.")
+
+    df = prices.copy()
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+
+    if "Close" not in df.columns:
+        raise InsufficientDataError(
+            "Returned market data did not include an adjusted 'Close' column."
+        )
+
+    if not isinstance(df.index, pd.DatetimeIndex):
+        try:
+            df.index = pd.to_datetime(df.index)
+        except Exception as exc:
+            raise InsufficientDataError(
+                "Returned price history did not have valid dates."
+            ) from exc
+
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    return df
+
+
+def filter_completed_bars(
+    prices: pd.DataFrame, *, as_of: pd.Timestamp | None = None
+) -> tuple[pd.DataFrame, pd.Timestamp, int]:
+    """Exclude any bar on or after today's midnight in the symbol's timezone."""
+    normalized = normalize_price_frame(prices)
+    cutoff = _resolve_cutoff(normalized.index, as_of)
+    completed = normalized[normalized.index < cutoff]
+    excluded_count = len(normalized) - len(completed)
+    return completed, cutoff, excluded_count
+
+
+def compute_pooled_features(close: pd.Series) -> pd.DataFrame:
+    """Compute the exact 6 features in exact order from the pooled training cell.
+
+    Reproduces pooled-equity-research-draft.ipynb cell 3 (execution_count=5):
+      - return_1: close.pct_change(1, fill_method=None)
+      - return_5: close.pct_change(5, fill_method=None)
+      - return_20: close.pct_change(20, fill_method=None)
+      - close_vs_ma_5: close / close.rolling(5).mean() - 1
+      - close_vs_ma_20: close / close.rolling(20).mean() - 1
+      - volatility_20: f['return_1'].rolling(20).std()
+    """
+    close_float = close.astype(float)
+    features = pd.DataFrame(index=close_float.index)
+    features["return_1"] = close_float.pct_change(1, fill_method=None)
+    features["return_5"] = close_float.pct_change(5, fill_method=None)
+    features["return_20"] = close_float.pct_change(20, fill_method=None)
+    features["close_vs_ma_5"] = close_float / close_float.rolling(5).mean() - 1
+    features["close_vs_ma_20"] = close_float / close_float.rolling(20).mean() - 1
+    features["volatility_20"] = features["return_1"].rolling(20).std()
+    features = features.replace([np.inf, -np.inf], np.nan)
+    return features[list(FEATURE_COLUMNS)]
+
+
+def compute_training_target(close: pd.Series) -> pd.DataFrame:
+    """Compute the exact training target from the pooled training cell (not used in inference)."""
+    close_float = close.astype(float)
+    forward_return = close_float.shift(-1) / close_float - 1
+    target = (forward_return > 0).astype(int)
+    return pd.DataFrame(
+        {"forward_return": forward_return, "target": target}, index=close_float.index
+    )
+
+
+def prepare_latest_inference_row(
+    prices: pd.DataFrame,
+    *,
+    symbol: str,
+    as_of: pd.Timestamp | None = None,
+    max_staleness_days: int = DEFAULT_MAX_STALENESS_DAYS,
+) -> InferenceFeatureResult:
+    """Build and validate the latest completed-session feature row without lookahead."""
+    completed, cutoff, excluded_count = filter_completed_bars(prices, as_of=as_of)
+
+    if completed.empty:
+        raise InsufficientDataError(
+            f"No completed daily bars are available for {symbol} prior to {cutoff.date()}."
+        )
+
+    if len(completed) < MIN_COMPLETED_BARS:
+        raise InsufficientDataError(
+            f"Insufficient completed history for {symbol}: found {len(completed)} "
+            f"completed daily bar(s), but at least {MIN_COMPLETED_BARS} are required to "
+            "compute 20-day return and volatility features."
+        )
+
+    try:
+        close = completed["Close"].astype(float)
+    except (TypeError, ValueError) as exc:
+        raise InsufficientDataError(
+            f"Returned 'Close' values for {symbol} could not be parsed as numeric prices."
+        ) from exc
+    features = compute_pooled_features(close)
+    latest_row = features[list(FEATURE_COLUMNS)].tail(1)
+    latest_close = float(close.iloc[-1])
+
+    if (
+        latest_row.isna().any(axis=None)
+        or not np.isfinite(latest_close)
+        or latest_close <= 0.0
+    ):
+        raise InsufficientDataError(
+            f"Latest 21-session window for {symbol} contains missing or non-positive "
+            "adjusted close values, so the 6 model features cannot be computed cleanly."
+        )
+
+    latest_date_obj = features.index[-1].date()
+    age_days = (cutoff.date() - latest_date_obj).days
+    if age_days > max_staleness_days:
+        raise StaleDataError(
+            f"Latest completed daily bar for {symbol} is from {latest_date_obj.isoformat()} "
+            f"({age_days} calendar days old, exceeding the {max_staleness_days}-day limit). "
+            "The symbol may be delisted, suspended, or unavailable."
+        )
+
+    feature_values = {
+        col: float(latest_row[col].iloc[0]) for col in FEATURE_COLUMNS
+    }
+
+    tail_close = close.dropna().tail(MAX_SPARKLINE_BARS)
+    recent_series = tuple(
+        PricePoint(date=idx.date().isoformat(), close=float(val))
+        for idx, val in tail_close.items()
+        if np.isfinite(val)
+    )
+
+    return InferenceFeatureResult(
+        feature_row=latest_row,
+        feature_values=feature_values,
+        latest_date=latest_date_obj.isoformat(),
+        latest_close=latest_close,
+        completed_bars_count=len(completed),
+        excluded_today_bars_count=excluded_count,
+        age_days=age_days,
+        recent_series=recent_series,
+    )
