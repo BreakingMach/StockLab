@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Open the StockLab research terminal when its server is ready.">
+  <title>Launch StockLab</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; background: #0b1016; color: #e7eef5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 1.5rem; }
+    main { width: min(100%, 480px); border: 1px solid #263544; border-radius: 12px; background: #111922; padding: clamp(1.5rem, 6vw, 2.5rem); }
+    .brand { font-weight: 700; color: #9ce6d0; letter-spacing: .08em; font-size: .82rem; text-transform: uppercase; }
+    h1 { line-height: 1.2; font-size: clamp(1.8rem, 5vw, 2.4rem); margin: .8rem 0; }
+    p { color: #a5b4c3; }
+    #status { color: #e7eef5; }
+    .track { height: 5px; background: #263544; margin: 1.4rem 0; border-radius: 3px; overflow: hidden; }
+    .bar { width: 35%; height: 100%; background: #82baff; animation: loading 1.7s ease-in-out infinite alternate; }
+    @keyframes loading { to { transform: translateX(185%); } }
+    [hidden] { display: none !important; }
+    .actions { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+    button, a { color: #82baff; font: inherit; }
+    button { background: #2870c9; color: #fff; border: 0; border-radius: 6px; padding: .6rem 1rem; cursor: pointer; }
+    a:focus-visible, button:focus-visible { outline: 2px solid #82baff; outline-offset: 4px; }
+    small { color: #a5b4c3; display: block; margin-top: 1.2rem; }
+    @media (prefers-reduced-motion: reduce) { .bar { animation: none; width: 100%; } }
+  </style>
+</head>
+<body>
+  <main aria-labelledby="title">
+    <span class="brand">StockLab · Research terminal</span>
+    <h1 id="title">Opening StockLab</h1>
+    <p id="status" role="status" aria-live="polite">Checking server readiness…</p>
+    <div class="track" id="progress" aria-hidden="true"><div class="bar"></div></div>
+    <p>Free Render hosting can sleep after inactivity. The first launch may take about a minute. This page opens the terminal automatically when it is ready.</p>
+    <div class="actions">
+      <button type="button" id="retry" hidden>Retry launch</button>
+      <a href="https://stocklab-qf07.onrender.com/">Open directly ↗</a>
+      <a href="./">Project overview</a>
+    </div>
+    <noscript><p>JavaScript is disabled. Open the direct link above and wait for the Render loading page.</p></noscript>
+    <small>Experimental equity research only · Not investment advice</small>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+      const terminal = 'https://stocklab-qf07.onrender.com/';
+      const status = document.getElementById('status');
+      const progress = document.getElementById('progress');
+      const retry = document.getElementById('retry');
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      let running = false;
+
+      async function launch() {
+        if (running) return;
+        running = true;
+        retry.hidden = true;
+        progress.hidden = false;
+        const deadline = performance.now() + 120000;
+        let attempts = 0;
+        while (performance.now() < deadline) {
+          attempts += 1;
+          status.textContent = attempts === 1
+            ? 'Checking server readiness…'
+            : 'Waiting for the sleeping server to wake…';
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), Math.min(65000, deadline - performance.now()));
+          try {
+            const response = await fetch(terminal + 'health', {
+              cache: 'no-store',
+              credentials: 'omit',
+              mode: 'cors',
+              signal: controller.signal,
+            });
+            if (response.ok) {
+              const health = await response.json();
+              if (health.status === 'ok' && health.model_loaded === true) {
+                status.textContent = 'Server ready. Opening StockLab…';
+                location.replace(terminal);
+                return;
+              }
+            }
+          } catch (_) {
+            // Render's cold-start page, gateway errors and timeouts are retryable.
+          } finally {
+            clearTimeout(timeout);
+          }
+          const remaining = deadline - performance.now();
+          if (remaining > 0) await wait(Math.min(4000, remaining));
+        }
+        running = false;
+        progress.hidden = true;
+        status.textContent = 'StockLab is taking longer than expected. Retry the launch or return to the project overview.';
+        retry.hidden = false;
+      }
+      retry.addEventListener('click', launch);
+      launch();
+    })();
+  </script>
+</body>
+</html>

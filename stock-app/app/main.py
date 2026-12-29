@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Form, Query, Request
+from fastapi import FastAPI, Form, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -129,8 +129,11 @@ def create_app(
         return JSONResponse(status_code=422, content={"detail": exc.errors()})
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
-        """Health endpoint used by Render and local smoke checks."""
+    def health(response: Response) -> dict[str, Any]:
+        """Shallow readiness check; also supports the static launch page."""
+        # Only this read-only route is exposed to the GitHub Pages origin.
+        response.headers["Access-Control-Allow-Origin"] = "https://breakingmach.github.io"
+        response.headers["Cache-Control"] = "no-store"
         return {
             "status": "ok",
             "model_loaded": True,

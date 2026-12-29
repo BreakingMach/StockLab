@@ -4,9 +4,9 @@ An experimental machine-learning workbench for studying **next-session stock dir
 
 StockLab combines a pooled XGBoost classifier with a FastAPI web interface, interactive price charts, feature inspection and optional headline sentiment. It is designed to make the research pipeline and its limitations visible, rather than to provide buy/sell signals.
 
-[**Launch StockLab**](https://stocklab-qf07.onrender.com/) · [Project overview](https://breakingmach.github.io/StockLab/)
+[**Launch StockLab**](https://breakingmach.github.io/StockLab/launch.html) · [Project overview](https://breakingmach.github.io/StockLab/)
 
-The hosted app uses Render's free tier and may take about a minute to wake after inactivity.
+The hosted app uses Render's free tier and may take about a minute to wake after inactivity. Use the launch link above: it checks the server's readiness and opens the terminal only after the model is loaded. The launcher stops checking after two minutes and offers a manual retry; it does not keep the service running in the background.
 
 ## What it does
 
@@ -66,7 +66,7 @@ python -m pytest
 
 StockLab requires a Python backend; GitHub Pages cannot execute FastAPI. The repository includes a [Render blueprint](render.yaml) configured to run from `stock-app/`. For manual setup, use that directory as the service root and `/health` as the health check. See the [app documentation](stock-app/README.md) for details.
 
-The existing web service is available at [StockLab on Render](https://stocklab-qf07.onrender.com/). The health endpoint is [`/health`](https://stocklab-qf07.onrender.com/health). GitHub Pages remains a static project overview.
+The existing web service is available at [StockLab on Render](https://stocklab-qf07.onrender.com/). The health endpoint is [`/health`](https://stocklab-qf07.onrender.com/health). GitHub Pages hosts the static project overview and [cold-start-aware launcher](https://breakingmach.github.io/StockLab/launch.html). A direct Render URL can still produce a transient loading page or gateway error on the free plan.
 
 ## History
 

@@ -134,6 +134,17 @@ def test_health_and_provenance_endpoints() -> None:
     assert p_body["train_symbols"] == ["MSFT", "JPM", "INFY.NS", "HINDCOPPER.NS"]
 
 
+def test_launch_health_cors_is_limited_to_public_readiness_route() -> None:
+    client, _ = _make_test_client()
+    health = client.get("/health", headers={"Origin": "https://breakingmach.github.io"})
+    assert health.status_code == 200
+    assert health.headers["access-control-allow-origin"] == "https://breakingmach.github.io"
+    assert health.headers["cache-control"] == "no-store"
+    assert health.json()["model_loaded"] is True
+    other = client.get("/api/provenance", headers={"Origin": "https://breakingmach.github.io"})
+    assert "access-control-allow-origin" not in other.headers
+
+
 def test_index_renders_disclaimers_accessibility_and_static_assets() -> None:
     client, _ = _make_test_client()
 
