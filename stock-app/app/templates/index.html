@@ -1,15 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>StockLab · Equity research</title>
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/studio.css" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
+  <div class="ribbon">✦ &nbsp; STOCKLAB &nbsp; / &nbsp; EQUITY RESEARCH &nbsp; · &nbsp; US + INDIA</div>
   <header class="terminal-topbar">
     <div class="container topbar-inner">
       <div class="brand-cluster">
@@ -33,7 +35,7 @@
   <path d="M17 13v3" />
   <path d="M3 3v16a2 2 0 0 0 2 2h16" />
 </svg> StockLab</h1>
-        <span>Equity research</span>
+        <a href="/model">Model &amp; audit ↗</a>
       </div>
       <div class="topbar-controls">
         <form id="predict-form" method="post" action="/" class="terminal-search-form" novalidate>
@@ -61,7 +63,7 @@
                 required
               />
               <button type="submit" id="submit-btn" class="btn-primary">
-                <span class="btn-label">Analyze</span>
+                <span class="btn-label">Analyze ↗</span>
               </button>
             </div>
           </div>
@@ -140,26 +142,29 @@
     </div>
 
     <section id="decision" aria-live="polite" class="panel{% if not result %} is-hidden{% endif %}" data-side="{{ result.signal.label if result else '' }}">
-      <div><small id="sig-symbol">{{ result.symbol if result else "" }} · Research signal</small>
-        <strong id="sig-label">{{ result.signal.label if result else "" }}</strong>
-        <span id="sig-score">{{ "%+d"|format(result.signal.score) if result else "" }} / 100</span></div>
-      <div><small>Next close · model probabilities</small>
-        <b id="sig-prob">{{ result.calibrated.up_label if result else "" }} higher · {{ result.calibrated.flat_or_down_label if result else "" }} flat or lower</b>
-        <span id="sig-date">After {{ result.latest_data_date if result else "" }}</span></div>
-      <div><small>Trend, momentum &amp; sentiment</small>
-        <b id="sig-inputs">{{ result.signal.inputs if result else "" }}</b>
-        <span id="sig-news">{{ result.signal.news if result else "" }}</span></div>
-      <div><a href="/model">How it works ↗</a><span>−100 to +100 · Rule score only<br>No proven trading edge</span></div>
+      <div class="lead">
+        <small id="sig-date">After {{ result.latest_data_date if result else "" }}</small>
+        <div class="headline"><span id="sig-symbol">{{ result.symbol if result else "" }}</span><strong id="sig-label">{{ result.signal.label if result else "" }}</strong></div>
+        <span>Research signal · No proven trading edge</span>
+        <div class="actions"><a href="#chart-panel">View chart ↓</a><a href="/model">How it works ↗</a></div>
+      </div>
+      <div class="tiles">
+        <div><small>01 / Signal score</small><b id="sig-score">{{ "%+d"|format(result.signal.score) if result else "" }} / 100</b><span>Rule scale · −100 to +100</span></div>
+        <div><small>02 / Next close</small><b id="sig-prob">{{ result.calibrated.up_label if result else "" }} higher</b><span id="sig-flat">{{ result.calibrated.flat_or_down_label if result else "" }} flat or lower</span></div>
+        <div><small>03 / Trend</small><b id="sig-inputs">{{ "RSI 14 · %.1f"|format(result.signal.rsi14) if result and result.signal.rsi14 is defined else "Unavailable" }}</b><span id="sig-ma">{{ result.signal.inputs.split("·")[0] if result else "" }}</span></div>
+        <div><small>04 / Headlines</small><b id="sig-tone">{{ result.news.overall_tone if result else "" }}</b><span id="sig-news">{{ (result.signal.news.replace("1 headlines ", "1 headline ") if result.signal.news.startswith("1 headlines ") else result.signal.news) if result else "" }}</span></div>
+      </div>
     </section>
     <nav class="watch" aria-label="Quick symbols">
-      <a href="/model">Model &amp; audit ↗</a><strong>Watchlist</strong>
+      <strong>Quick picks</strong>
       {% for ticker in ["AAPL","MSFT","NVDA","AMZN","RELIANCE.NS","INFY.NS","TCS.BO","HDFCBANK.BO"] %}
       <button type="button" class="chip" data-symbol="{{ ticker }}">{{ ticker }}</button>
       {% endfor %}
     </nav>
     <div class="terminal-grid">
       <div class="main-column">
-        <section aria-label="Equity chart and ticker selection" class="panel chart-panel">
+        <section id="chart-panel" aria-label="Equity chart and ticker selection" class="panel chart-panel">
+        {% with result = result or chart_preview %}
         <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
           <h2 id="browse-heading">Explore an equity</h2>
           <p>Enter a ticker above or choose a company to view its price history, news and experimental direction score.</p>
@@ -482,6 +487,7 @@
         </div>
       </section>
 
+      {% endwith %}
       <section
         id="news-panel"
         aria-labelledby="news-heading"
@@ -503,26 +509,6 @@
 
           {% set news_items = nw["items"] %}
           {% if news_items %}
-            <div class="news-ticker-strip" role="region" aria-label="Recent headline ticker strip">
-              {% for item in news_items %}
-                <div class="ticker-pill">
-                  <span class="sent-tag sent-{{ item.sentiment_label }}">
-                    {{ item.sentiment_label }} {{ "%+.2f"|format(item.sentiment_score) }}
-                  </span>
-                  {% if item.url %}
-                    <a
-                      href="{{ item.url }}"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="ticker-pill-link"
-                    >{{ item.title }}</a>
-                  {% else %}
-                    <span class="ticker-pill-text">{{ item.title }}</span>
-                  {% endif %}
-                </div>
-              {% endfor %}
-            </div>
-
             <div class="sentiment-summary-box">
               <div class="sentiment-summary-top">
                 <div>

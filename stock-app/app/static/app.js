@@ -19,11 +19,11 @@
     }
   }
 
-  let savedTheme = "dark";
+  let savedTheme = "light";
   try {
-    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
+    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "light";
   } catch (_err) {
-    savedTheme = "dark";
+    savedTheme = "light";
   }
   applyTheme(savedTheme);
 
@@ -40,6 +40,43 @@
     });
   }
 
+  const motion = document.getElementById("motion");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let paused = reduced.matches;
+  try { paused ||= localStorage.getItem("stocklab-paused") === "yes"; } catch {}
+  function setMotion() {
+    document.body.classList.toggle("paused", paused);
+    motion.textContent = paused ? "Play" : "Pause";
+    motion.title = (paused ? "Start" : "Pause") + " background motion";
+    motion.setAttribute("aria-label", motion.title);
+  }
+  motion.onclick = () => {
+    paused = !paused;
+    try { localStorage.setItem("stocklab-paused", paused ? "yes" : "no"); } catch {}
+    setMotion();
+  };
+  reduced.addEventListener("change", () => { if (reduced.matches) { paused = true; setMotion(); } });
+  setMotion();
+  function labelTables() {
+    const spec = document.querySelector(".chart-meta-header > .chart-spec-strip");
+    if (spec) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Price source and adjustments";
+      details.append(summary);
+      spec.before(details);
+      details.append(spec);
+      const note = details.nextElementSibling;
+      if (note?.matches(".historical-only-banner")) details.append(note);
+    }
+    for (const table of document.querySelectorAll("table")) {
+      const cols = Array.from(table.querySelectorAll("thead th"), h => h.textContent.trim());
+      table.querySelectorAll("tbody tr").forEach(row => Array.from(row.cells).forEach((cell,i) => {
+        cell.dataset.label = cols[i] || "";
+      }));
+    }
+  }
+  labelTables();
   const form = document.getElementById("predict-form");
   const input = document.getElementById("symbol-input");
   const submitBtn = document.getElementById("submit-btn");
@@ -81,6 +118,11 @@
   }
 
   function setBusy(isBusy) {
+    if (isBusy) {
+      [chartContent, newsPanel, resultSection, statusBanner, document.getElementById("forecast")].forEach(el => el.classList.add("is-hidden"));
+      chartEmptyState.classList.remove("is-hidden");
+      loadingBanner.querySelector("span:last-child").textContent = "Loading " + input.value + " prices and headlines…";
+    }
     if (isBusy) document.getElementById("pulse").classList.add("is-hidden");
     if (isBusy) document.getElementById("decision").classList.add("is-hidden");
     submitBtn.disabled = false;
@@ -197,7 +239,7 @@
       state.activeIndex = bars.length - 1;
     }
 
-    const width = Math.max(330, Math.round(viewport.clientWidth || 860));
+    const width = Math.max(240, Math.round(viewport.clientWidth || 860));
     const height = Math.min(580, Math.max(340, Math.round(width * .49)));
     const padLeft = 12;
     const padRight = 76;
@@ -454,8 +496,7 @@
     panel.classList.remove("is-hidden");
   }
 
-  function renderResult(data) {
-    renderPulse(data);
+  function renderChart(data) {
     state.payload = data;
     state.activeIndex = -1;
     input.removeAttribute("aria-invalid");
@@ -563,6 +604,11 @@
       renderInteractiveChart();
     }
 
+    labelTables();
+  }
+
+  function renderResult(data) {
+    renderPulse(data);
     const parsedUp = Number.parseFloat(data.up_percent);
     const clampedUpWidth = Number.isFinite(parsedUp)
       ? Math.max(0, Math.min(100, parsedUp)).toFixed(1) + "%"
@@ -612,15 +658,23 @@
     if (signal && data.calibrated) {
       box.dataset.side = signal.label;
       const fields = {
-        symbol:data.symbol + " · Research signal", label:signal.label,
+        symbol:data.symbol, label:signal.label,
         score:(signal.score >= 0 ? "+" : "") + signal.score + " / 100",
-        prob:data.calibrated.up_label + " higher · " + data.calibrated.flat_or_down_label + " flat or lower",
-        date:"After " + data.latest_data_date, inputs:signal.inputs, news:signal.news
+        prob:data.calibrated.up_label + " higher", flat:data.calibrated.flat_or_down_label + " flat or lower",
+        date:"After " + data.latest_data_date, inputs:Number.isFinite(signal.rsi14) ? "RSI 14 · " + signal.rsi14.toFixed(1) : "Unavailable",
+        ma:signal.inputs.split("·")[0],tone:data.news?.overall_tone || "Unavailable",news:signal.news.replace(/^1 headlines/, "1 headline")
       };
       for (const [key,value] of Object.entries(fields)) document.getElementById("sig-"+key).textContent = value;
       box.classList.remove("is-hidden");
     }
-    renderNewsPanel(data.news);
+    try {
+      renderNewsPanel(data.news);
+    } catch (error) {
+      console.error("Headline rendering failed", error);
+      newsPanel.textContent = "Headlines temporarily unavailable.";
+      newsPanel.classList.remove("is-hidden");
+    }
+    labelTables();
   }
 
   function renderNewsPanel(nw) {
@@ -640,26 +694,8 @@
     const items = nw.items || [];
     let bodyHtml = "";
     if (items.length > 0) {
-      const tickerHtml = items
-        .map(function (item) {
-          const safeUrl = sanitizeLinkUrl(item.url);
-          const sentLbl = escapeHtml(item.sentiment_label);
-          const linkEl = safeUrl
-            ? '<a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer" class="ticker-pill-link">' + escapeHtml(item.title) + "</a>"
-            : '<span class="ticker-pill-text">' + escapeHtml(item.title) + "</span>";
-          return (
-            '<div class="ticker-pill"><span class="sent-tag sent-' + sentLbl + '">' +
-            sentLbl + " " + escapeHtml(formatSigned(item.sentiment_score)) +
-            "</span>" + linkEl + "</div>"
-          );
-        })
-        .join("");
-
-      const totalN = items.length;
-      const posW = ((nw.positive_count * 100) / totalN).toFixed(1);
-      const neuW = ((nw.neutral_count * 100) / totalN).toFixed(1);
-      const negW = ((nw.negative_count * 100) / totalN).toFixed(1);
-
+      const [posW, neuW, negW] = [nw.positive_count, nw.neutral_count, nw.negative_count]
+        .map(count => (100 * count / items.length).toFixed(1));
       const listHtml = items
         .map(function (item) {
           const safeUrl = sanitizeLinkUrl(item.url);
@@ -697,7 +733,6 @@
         .join("");
 
       bodyHtml =
-        '<div class="news-ticker-strip" role="region" aria-label="Recent headline ticker strip">' + tickerHtml + "</div>" +
         '<div class="sentiment-summary-box">' +
         '<div class="sentiment-summary-top"><div><span class="sent-k">Aggregate Tone</span><strong class="sent-tone">' +
         escapeHtml(nw.overall_tone) + "</strong></div>" +
@@ -764,16 +799,6 @@
     }, 350);
   });
   exchange.onchange = () => input.dispatchEvent(new Event("input"));
-  const motion = document.querySelector("#motion");
-  let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function setMotion() {
-    document.body.classList.toggle("paused", paused);
-    motion.textContent = paused ? "▶" : "Ⅱ";
-    motion.title = paused ? "Start background motion" : "Pause background motion";
-    motion.setAttribute("aria-label", motion.title);
-  }
-  motion.onclick = () => { paused = !paused; setMotion(); };
-  setMotion();
   new ResizeObserver(() => {
     if (chartContent.clientWidth) renderInteractiveChart();
   }).observe(chartContent);
@@ -783,6 +808,7 @@
     if (request) request.abort();
     const current = request = new AbortController();
     const cleaned = (rawSymbol || "").trim().toUpperCase();
+    if (!cleaned) return;
     input.value = cleaned;
 
     document.querySelectorAll(".watch button").forEach(button =>
@@ -792,44 +818,47 @@
       window.history.replaceState(null, "", nextUrl);
     }
 
-    setBusy(true);
+    const preview = automatic && !chartContent.classList.contains("is-hidden") && chartContent.querySelector("svg");
+    if (preview) loadingBanner.classList.remove("is-hidden");
+    else setBusy(true);
+    let chartReady = Boolean(preview);
     try {
+      const prices = await fetch("/api/chart?symbol=" + encodeURIComponent(cleaned), {
+        signal: current.signal, headers: {Accept:"application/json"}
+      });
+      const snapshot = await prices.json();
+      if (current !== request) return;
+      if (!prices.ok || !snapshot.chart?.bars?.length) {
+        if (preview) throw Error("Price refresh failed");
+        showError(snapshot.error?.code || "chart_error", snapshot.error?.message || "No chart data for this ticker.");
+        return;
+      }
+      renderChart(snapshot);
+      chartReady = true;
+      loadingBanner.querySelector("span:last-child").textContent = "Chart ready · Loading forecast and news…";
       const response = await fetch("/api/predict", {
         signal: current.signal,
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ symbol: cleaned }),
+        method:"POST",
+        headers: {"Content-Type":"application/json", Accept:"application/json"},
+        body:JSON.stringify({symbol:cleaned})
       });
-      const contentType = (response.headers.get("content-type") || "").toLowerCase();
-      let payload = null;
-      if (contentType.includes("application/json")) {
-        payload = await response.json();
-      }
+      const payload = await response.json();
       if (current !== request) return;
-      if (!response.ok) {
-        const err = (payload && payload.error) || {};
-        showError(
-          err.code || "http_" + response.status,
-          err.message || "Prediction request failed (HTTP " + response.status + ").",
-          err.detail || null
-        );
-        return;
-      }
-      if (!payload) {
-        showError("invalid_response", "Server returned an unexpected non-JSON response.", null);
-        return;
-      }
+      if (!response.ok || !payload?.calibrated) throw Error("Analysis unavailable");
+      if (payload.latest_data_date !== snapshot.latest_data_date) renderChart(payload);
       renderResult(payload);
       document.querySelectorAll(".watch button").forEach(button =>
         button.setAttribute("aria-pressed", String(button.dataset.symbol === cleaned)));
       if (input.value === cleaned) resetSearch();
-    } catch (_err) {
+    } catch (error) {
       if (current !== request) return;
-      showError(
-        "network_error",
-        "Could not reach the prediction endpoint. Verify the server is running and try again.",
-        null
-      );
+      console.error("StockLab request", error);
+      if (chartReady) {
+        statusBanner.textContent = "Forecast or news unavailable. The price chart is still available.";
+        statusBanner.classList.remove("is-hidden");
+      } else {
+        showError("chart_unavailable", "Could not load the price chart. Try again shortly.");
+      }
     } finally {
       if (current === request) setBusy(false);
     }
@@ -843,6 +872,7 @@
       if (initialPayload && initialPayload.chart) {
         state.payload = initialPayload;
         renderPulse(initialPayload);
+        document.querySelectorAll(".watch button").forEach(btn => btn.setAttribute("aria-pressed",String(btn.dataset.symbol === initialPayload.symbol)));
         bindChartControls();
         renderInteractiveChart();
       }
@@ -871,9 +901,9 @@
       submitSymbol(sym);
     });
   });
-  if (!initialScript && !input.value && statusBanner.classList.contains("is-hidden")) {
+  if (!initialScript && statusBanner.classList.contains("is-hidden")) {
     input.addEventListener("focus", () => input.select(), {once:true});
-    submitSymbol("AAPL", true);
+    submitSymbol(input.value || "AAPL", true);
   }
 })();
 

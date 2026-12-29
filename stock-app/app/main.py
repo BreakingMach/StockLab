@@ -87,7 +87,22 @@ def create_app(
     """Create and configure the FastAPI research application."""
     resolved_settings = settings or get_settings()
     loaded_model = model or DirectionModel.load_from_path(resolved_settings.model_path)
-    resolved_fetcher = fetcher or YFinanceHistoryFetcher()
+    from functools import lru_cache
+    from time import monotonic
+    from .market_data import validate_equity_symbol
+    from .features import prepare_latest_inference_row
+    from .config import TRAIN_SYMBOLS
+
+    class CachedHistory(YFinanceHistoryFetcher):
+        # Chart and forecast share one short-lived upstream snapshot.
+        @lru_cache(maxsize=32)
+        def snapshot(self, symbol, period, minute):
+            return super().fetch_daily_history(symbol, period=period)
+
+        def fetch_daily_history(self, symbol, *, period):
+            return self.snapshot(symbol, period, int(monotonic() // 60)).copy()
+
+    resolved_fetcher = fetcher or CachedHistory()
     service = PredictionService(
         model=loaded_model,
         fetcher=resolved_fetcher,
@@ -178,6 +193,26 @@ def create_app(
         except Exception:
             return JSONResponse(status_code=503, content={"items": [], "error": "Search unavailable"})
 
+    @app.get("/api/chart")
+    def api_chart(symbol: str = Query(min_length=1, max_length=64)):
+        """Daily adjusted prices independent of model inference and headlines."""
+        try:
+            ticker = validate_equity_symbol(symbol)
+            prices = resolved_fetcher.fetch_daily_history(ticker, period=service.history_period)
+            bars = prepare_latest_inference_row(prices, symbol=ticker,
+                                                max_staleness_days=service.max_staleness_days)
+            chart = build_terminal_chart_payload(
+                symbol=ticker, latest_date=bars.latest_date, recent_series=bars.recent_series,
+                ohlc_bars=bars.ohlc_bars, ohlc_available=bars.ohlc_available,
+                skipped_ohlc_bars=bars.skipped_ohlc_bars, has_volume=bars.has_volume)
+            return {"symbol":ticker, "chart":chart, "latest_data_date":bars.latest_date,
+                    "completed_bars_used":bars.completed_bars_count,
+                    "excluded_today_bars":bars.excluded_today_bars_count,
+                    "is_training_symbol":ticker in TRAIN_SYMBOLS}
+        except AppError as exc:
+            return JSONResponse(status_code=exc.status_code,
+                                content={"error":{"code":exc.code,"message":exc.message}})
+
     @app.post("/api/predict")
     def api_predict(payload: PredictRequest) -> JSONResponse:
         """Validate ticker, fetch completed daily history via yfinance, and return score."""
@@ -211,9 +246,10 @@ def create_app(
 
         if symbol is not None and cleaned != "":
             try:
-                res = service.predict(cleaned)
-                context["symbol"] = res.symbol
-                context["result"] = _result_payload_for_view(res)
+                context["symbol"] = validate_equity_symbol(cleaned)
+                snapshot = api_chart(context["symbol"])
+                if isinstance(snapshot, dict):
+                    context["chart_preview"] = snapshot
             except AppError as exc:
                 context["error"] = {
                     "code": exc.code,
