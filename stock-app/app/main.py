@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Form, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.chart import build_terminal_chart_payload
 from app.config import (
@@ -56,7 +54,6 @@ def _base_template_context(request: Request) -> dict[str, Any]:
         "provenance": MODEL_PROVENANCE,
         "feature_columns": FEATURE_COLUMNS,
         "xagusd_status": inspect_xagusd_status().to_api_dict(),
-        "current_year": datetime.now(timezone.utc).year,
     }
 
 
@@ -130,39 +127,6 @@ def create_app(
                 },
             )
         return JSONResponse(status_code=422, content={"detail": exc.errors()})
-
-    @app.exception_handler(StarletteHTTPException)
-    async def http_exception_handler(
-        request: Request, exc: StarletteHTTPException
-    ) -> Response:
-        accept = (request.headers.get("accept") or "").lower()
-        wants_html = (
-            exc.status_code == 404
-            and not request.url.path.startswith("/api/")
-            and not request.url.path.startswith("/static/")
-            and ("text/html" in accept or accept in ("", "*/*"))
-        )
-        if wants_html:
-            context = _base_template_context(request)
-            context["missing_path"] = request.url.path
-            return templates.TemplateResponse(
-                request=request, name="404.html", context=context, status_code=404
-            )
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "error": {
-                    "code": "not_found" if exc.status_code == 404 else f"http_{exc.status_code}",
-                    "message": str(exc.detail or "Request could not be completed."),
-                }
-            },
-        )
-
-    @app.get("/favicon.ico", include_in_schema=False)
-    def favicon() -> Response:
-        """Serve compressed favicon from static assets to prevent /favicon.ico 404s."""
-        ico_path = STATIC_DIR / "favicon.ico"
-        return FileResponse(ico_path, media_type="image/x-icon")
 
     @app.get("/health")
     def health(response: Response) -> dict[str, Any]:
