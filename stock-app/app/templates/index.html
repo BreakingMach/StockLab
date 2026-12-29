@@ -3,39 +3,79 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>StockLab · Equity research</title>
+  <title>{% if result %}{{ result.symbol }} — StockLab Equity Research Terminal{% else %}StockLab — Equity Research Terminal &amp; Chart Workbench{% endif %}</title>
+  <meta name="description" content="Interactive equity research workbench with historical adjusted daily OHLCV charts, six-feature pooled XGBoost direction scoring, headline sentiment, and transparent out-of-sample model audits." />
+  <meta name="theme-color" content="#FFE14D" />
+  <meta property="og:title" content="StockLab — Equity Research Terminal" />
+  <meta property="og:description" content="Explore completed daily equity bars, experimental XGBoost direction scores, and transparent baseline audits." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="ambient" aria-hidden="true"></div>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="terminal-topbar">
-    <div class="container topbar-inner">
-      <div class="brand-cluster">
-        <h1><svg aria-hidden="true"
-  class="lucide lucide-chart-candlestick"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M9 5v4" />
-  <rect width="4" height="6" x="7" y="9" rx="1" />
-  <path d="M9 15v2" />
-  <path d="M17 3v2" />
-  <rect width="4" height="8" x="15" y="5" rx="1" />
-  <path d="M17 13v3" />
-  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
-</svg> StockLab</h1>
-        <span>Equity research</span>
+    <div class="container topbar-shell">
+      <div class="topbar-head">
+        <div class="brand-cluster">
+          <h1 class="brand-heading">
+            <a class="brand-link" href="/" aria-label="StockLab home">
+              <span class="brand-mark" aria-hidden="true">
+                <svg class="lucide lucide-chart-candlestick" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 32 32" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="square">
+                  <path d="M8 6v20M16 4v24M24 9v14" />
+                  <rect x="5" y="13" width="6" height="7" fill="#FF4D4D" />
+                  <rect x="13" y="10" width="6" height="10" fill="#10D98E" />
+                  <rect x="21" y="12" width="6" height="6" fill="#2563EB" />
+                </svg>
+              </span>
+              <span>StockLab</span>
+            </a>
+          </h1>
+          <span class="brand-sub">Equity research</span>
+        </div>
+
+        <nav class="desktop-nav" aria-label="Primary navigation">
+          <a class="nav-link" href="/" aria-current="page">Terminal</a>
+          <a class="nav-link" href="/model">Model &amp; Audit</a>
+          <a class="nav-link" href="https://github.com/BreakingMach/StockLab" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </nav>
+
+        <div class="topbar-utility">
+          <button
+            type="button"
+            id="theme-toggle"
+            class="btn-secondary theme-btn"
+            aria-pressed="false"
+            aria-label="Toggle color theme"
+          >
+            <svg aria-hidden="true" class="lucide lucide-contrast" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 18a6 6 0 0 0 0-12v12z" />
+            </svg>
+            <span id="theme-toggle-label">Light</span>
+          </button>
+
+          <button
+            type="button"
+            id="mobile-menu-toggle"
+            class="menu-toggle"
+            aria-expanded="false"
+            aria-controls="mobile-nav"
+            aria-label="Toggle navigation menu"
+          >
+            <span aria-hidden="true">☰</span>
+            <span data-menu-label>Menu</span>
+          </button>
+        </div>
       </div>
-      <div class="topbar-controls">
+
+      <div class="topbar-search-row">
         <form id="predict-form" method="post" action="/" class="terminal-search-form" novalidate>
           <div class="search-field">
             <label for="symbol-input" class="field-label">
@@ -43,15 +83,18 @@
             </label>
             <div class="input-row">
               <select id="exchange" aria-label="Exchange for bare tickers">
-                <option value="">Auto</option><option value="US">US</option>
-                <option value=".NS">NSE</option><option value=".BO">BSE</option>
+                <option value="">Auto</option>
+                <option value="US">US</option>
+                <option value=".NS">NSE</option>
+                <option value=".BO">BSE</option>
               </select>
               <input
                 id="symbol-input"
                 name="symbol"
                 type="text"
                 value="{{ symbol }}"
-                placeholder="Symbol or company" list="matches"
+                placeholder="Ticker or company (e.g. AAPL, INFY.NS)"
+                list="matches"
                 maxlength="20"
                 autocomplete="off"
                 autocapitalize="characters"
@@ -65,38 +108,23 @@
               </button>
             </div>
           </div>
-        <datalist id="matches"></datalist>
-          <span id="search-note" role="status"></span>
+          <datalist id="matches"></datalist>
+          <span id="search-note" role="status" aria-live="polite"></span>
         </form>
-        <button type="button" id="motion" class="btn-secondary" aria-label="Pause background motion">Ⅱ</button>
-
-        <button
-          type="button"
-          id="theme-toggle"
-          class="btn-secondary theme-btn"
-          aria-pressed="false"
-          aria-label="Toggle color theme"
-        >
-          <svg aria-hidden="true"
-  class="lucide lucide-contrast"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <circle cx="12" cy="12" r="10" />
-  <path d="M12 18a6 6 0 0 0 0-12v12z" />
-</svg><span id="theme-toggle-label">Dark</span>
-        </button>
+        <p id="symbol-hint" class="symbol-hint">US · NSE · BSE · Yahoo Finance adjusted daily bars · Completed sessions only</p>
       </div>
     </div>
 
-    <p id="symbol-hint" class="container">US · NSE · BSE &nbsp; / &nbsp; Yahoo Finance · Adjusted daily bars · Completed sessions only</p>
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <div class="container">
+        <ul class="mobile-nav-list">
+          <li><a href="/" aria-current="page">Research Terminal <span>→</span></a></li>
+          <li><a href="/model">Model &amp; Audit <span>→</span></a></li>
+          <li><a href="/api/calibration" target="_blank" rel="noopener noreferrer">Calibration JSON <span>↗</span></a></li>
+          <li><a href="https://github.com/BreakingMach/StockLab" target="_blank" rel="noopener noreferrer">GitHub <span>↗</span></a></li>
+        </ul>
+      </div>
+    </nav>
   </header>
 
   <main id="main-content" class="container terminal-main">
@@ -105,25 +133,48 @@
         <span class="caution-icon" aria-hidden="true">!</span>
         <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
       </div>
-      <details><summary>Model limitations</summary><p class="caution-strip-text">
-        <strong>Original model only:</strong> {{ disclaimer_score_label }}
-        <strong>Unproven Generalization:</strong> {{ generalization_warning }}
-        <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
-      </p></details>
+      <details>
+        <summary>Model limitations &amp; baseline evidence</summary>
+        <p class="caution-strip-text">
+          <strong>Original model only:</strong> {{ disclaimer_score_label }}
+          <strong>Unproven Generalization:</strong> {{ generalization_warning }}
+          <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
+        </p>
+      </details>
     </section>
 
     <div
+      id="success-banner"
+      class="feedback-banner success-banner {% if not result %}is-hidden{% endif %}"
+      role="status"
+      aria-live="polite"
+    >
+      <div class="banner-body">
+        <span class="status-badge badge-success-ink">Loaded</span>
+        <p class="status-message" id="success-message">
+          {% if result %}
+            Loaded {{ result.symbol }} · {{ result.completed_bars_used }} completed daily bars analyzed (latest: {{ result.latest_data_date }}).
+          {% endif %}
+        </p>
+      </div>
+      <button type="button" class="banner-dismiss" data-dismiss="success-banner" aria-label="Dismiss success message">×</button>
+    </div>
+
+    <div
       id="status-banner"
-      class="status-banner {% if not error %}is-hidden{% endif %}"
+      class="feedback-banner status-banner {% if not error %}is-hidden{% endif %}"
       role="alert"
       aria-live="assertive"
     >
       {% if error %}
-        <div class="status-badge">Error: {{ error.code }}</div>
-        <p class="status-message" id="error-message">{{ error.message }}</p>
-        {% if error.detail %}
-          <p class="status-detail" id="error-detail">{{ error.detail }}</p>
-        {% endif %}
+        <div class="banner-body">
+          <div class="status-badge">Error: {{ error.code }}</div>
+          <p class="status-message" id="error-message">{{ error.message }}</p>
+          {% if error.detail %}
+            <p class="status-detail" id="error-detail">{{ error.detail }}</p>
+          {% endif %}
+        </div>
+        <button type="button" class="banner-dismiss" data-dismiss="status-banner" aria-label="Dismiss error message">×</button>
       {% endif %}
     </div>
 
@@ -140,477 +191,440 @@
     </div>
 
     <section id="decision" aria-live="polite" class="panel{% if not result %} is-hidden{% endif %}" data-side="{{ result.signal.label if result else '' }}">
-      <div><small id="sig-symbol">{{ result.symbol if result else "" }} · Research signal</small>
+      <div>
+        <small id="sig-symbol">{{ result.symbol if result else "" }} · Research signal</small>
         <strong id="sig-label">{{ result.signal.label if result else "" }}</strong>
-        <span id="sig-score">{{ "%+d"|format(result.signal.score) if result else "" }} / 100</span></div>
-      <div><small>Next close · model probabilities</small>
+        <span id="sig-score">{{ "%+d"|format(result.signal.score) if result else "" }} / 100</span>
+      </div>
+      <div>
+        <small>Next close · model probabilities</small>
         <b id="sig-prob">{{ result.calibrated.up_label if result else "" }} higher · {{ result.calibrated.flat_or_down_label if result else "" }} flat or lower</b>
-        <span id="sig-date">After {{ result.latest_data_date if result else "" }}</span></div>
-      <div><small>Trend, momentum &amp; sentiment</small>
+        <span id="sig-date">After {{ result.latest_data_date if result else "" }}</span>
+      </div>
+      <div>
+        <small>Trend, momentum &amp; sentiment</small>
         <b id="sig-inputs">{{ result.signal.inputs if result else "" }}</b>
-        <span id="sig-news">{{ result.signal.news if result else "" }}</span></div>
-      <div><a href="/model">How it works ↗</a><span>−100 to +100 · Rule score only<br>No proven trading edge</span></div>
+        <span id="sig-news">{{ result.signal.news if result else "" }}</span>
+      </div>
+      <div class="decision-meta">
+        <a class="inline-cta" href="/model">How it works ↗</a>
+        <span>−100 to +100 · Rule score only<br>No proven trading edge</span>
+      </div>
     </section>
-    <nav class="watch" aria-label="Quick symbols">
-      <a href="/model">Model &amp; audit ↗</a><strong>Watchlist</strong>
-      {% for ticker in ["AAPL","MSFT","NVDA","AMZN","RELIANCE.NS","INFY.NS","TCS.BO","HDFCBANK.BO"] %}
-      <button type="button" class="chip" data-symbol="{{ ticker }}">{{ ticker }}</button>
-      {% endfor %}
-    </nav>
+
+    <section class="watch" aria-label="Quick watchlist symbols">
+      <strong class="watch-label">Watchlist</strong>
+      <div class="watch-chips">
+        {% for ticker in ["AAPL","MSFT","NVDA","AMZN","RELIANCE.NS","INFY.NS","TCS.BO","HDFCBANK.BO"] %}
+          <button
+            type="button"
+            class="chip"
+            data-symbol="{{ ticker }}"
+            aria-pressed="{{ 'true' if symbol == ticker and result else 'false' }}"
+          >{{ ticker }}</button>
+        {% endfor %}
+      </div>
+    </section>
+
     <div class="terminal-grid">
       <div class="main-column">
         <section aria-label="Equity chart and ticker selection" class="panel chart-panel">
-        <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
-          <h2 id="browse-heading">Explore an equity</h2>
-          <p>Enter a ticker above or choose a company to view its price history, news and experimental direction score.</p>
-          {% set companies = {"AAPL":"Apple","MSFT":"Microsoft","JPM":"JPMorgan Chase","INFY.NS":"Infosys","RELIANCE.NS":"Reliance Industries","HINDCOPPER.NS":"Hindustan Copper"} %}
-          <div class="directory">
-            {% for ex in example_symbols %}
-            <button type="button" class="chip" data-symbol="{{ ex }}">
-              <b>{{ ex }}</b><span>{{ companies.get(ex, ex) }}</span>
-              <small>{{ "India" if ex.endswith(".NS") else "US" }}</small><svg aria-hidden="true"
-  class="lucide lucide-arrow-up-right"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M7 7h10v10" />
-  <path d="M7 17 17 7" />
-</svg>
-            </button>
-            {% endfor %}
-          </div>
-          <details class="data-note">
-            <summary>About chart data</summary>
-            <p>No ticker loaded yet. No placeholder or synthetic market data is shown here. Charts use completed daily bars from Yahoo Finance (yfinance) with <code>auto_adjust=True</code>.</p>
-          </details>
-        </div>
-        <div id="chart-content" class="{% if not result %}is-hidden{% endif %}">
-          {% if result and result.chart %}
-            <div class="chart-meta-header">
-              <div class="symbol-headline">
-                <h2 id="chart-panel-heading" class="terminal-symbol">{{ result.symbol }}</h2>
-                <span class="badge {% if result.is_training_symbol %}badge-warn{% else %}badge-neutral{% endif %}">
-                  {% if result.is_training_symbol %}
-                    Training-pool symbol (in-sample refit)
-                  {% else %}
-                    Unseen symbol (out-of-sample)
-                  {% endif %}
-                </span>
-                <span class="badge badge-info">
-                  {{ result.chart.interval }}
-                </span>
-              </div>
-
-              <dl class="chart-spec-strip">
-                <div>
-                  <dt>Source</dt>
-                  <dd>{{ result.chart.source }}</dd>
-                </div>
-                <div>
-                  <dt>Symbol</dt>
-                  <dd class="mono">{{ result.chart.symbol }}</dd>
-                </div>
-                <div>
-                  <dt>Adjustment</dt>
-                  <dd class="mono">{{ result.chart.adjustment }}</dd>
-                </div>
-                <div>
-                  <dt>Latest Completed Bar</dt>
-                  <dd class="mono tabular">{{ result.chart.latest_completed_bar }}</dd>
-                </div>
-                <div>
-                  <dt>Completed Bars</dt>
-                  <dd class="mono tabular">{{ result.completed_bars_used }}</dd>
-                </div>
-              </dl>
-
-              <p class="historical-only-banner">
-                <strong>Historical Data Only:</strong> {{ result.chart.historical_notice }}
-                {% if result.excluded_today_bars > 0 %}
-                  ({{ result.excluded_today_bars }} in-progress bar(s) for today excluded.)
-                {% endif %}
-              </p>
-
-              {% if result.chart.ohlc_status_note %}
-                <p class="ohlc-notice">{{ result.chart.ohlc_status_note }}</p>
-              {% endif %}
-            </div>
-
-            <div class="chart-toolbar" role="toolbar" aria-label="Chart range and overlays">
-              <div class="toolbar-group" role="group" aria-label="Session window">
-                <button type="button" class="tool-btn" data-range="22" aria-pressed="false">1M (22D)</button>
-                <button type="button" class="tool-btn is-active" data-range="63" aria-pressed="true">3M (63D)</button>
-                <button type="button" class="tool-btn" data-range="all" aria-pressed="false">6M (All)</button>
-              </div>
-              <div class="toolbar-group" role="group" aria-label="Chart indicators">
-                <button type="button" class="tool-btn is-active" id="toggle-ma5" aria-pressed="true">MA 5</button>
-                <button type="button" class="tool-btn is-active" id="toggle-ma20" aria-pressed="true">MA 20</button>
-                <button
-                  type="button"
-                  class="tool-btn {% if result.chart.has_volume %}is-active{% endif %}"
-                  id="toggle-vol"
-                  aria-pressed="{{ 'true' if result.chart.has_volume else 'false' }}"
-                  {% if not result.chart.has_volume %}disabled{% endif %}
-                >
-                  Volume
+          <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
+            <h2 id="browse-heading">Explore an equity</h2>
+            <p class="empty-lead">Enter a ticker above or choose a company below to view its completed daily price history, headline sentiment, and experimental direction score.</p>
+            {% set companies = {"AAPL":"Apple","MSFT":"Microsoft","JPM":"JPMorgan Chase","INFY.NS":"Infosys","RELIANCE.NS":"Reliance Industries","HINDCOPPER.NS":"Hindustan Copper"} %}
+            <div class="directory">
+              {% for ex in example_symbols %}
+                <button type="button" class="chip directory-item" data-symbol="{{ ex }}">
+                  <b>{{ ex }}</b>
+                  <span class="dir-name">{{ companies.get(ex, ex) }}</span>
+                  <small class="dir-market">{{ "India" if ex.endswith(".NS") else "US" }}</small>
+                  <svg aria-hidden="true" class="lucide lucide-arrow-up-right" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 7h10v10" />
+                    <path d="M7 17 17 7" />
+                  </svg>
                 </button>
-              </div>
+              {% endfor %}
             </div>
+            <details class="data-note">
+              <summary>About chart data</summary>
+              <p>No ticker loaded yet. No placeholder or synthetic market data is shown here. Charts use completed daily bars from Yahoo Finance (yfinance) with <code>auto_adjust=True</code>.</p>
+            </details>
+          </div>
 
-            <div id="ohlc-legend" class="ohlc-legend mono tabular" aria-live="off">
-              {% if result.chart.mode == "candlestick" and result.chart.summary.latest_bar %}
-                {% set lb = result.chart.summary.latest_bar %}
-                <span class="leg-item"><strong>{{ lb.date }}</strong></span>
-                <span class="leg-item">O <strong>{{ lb.open_fmt }}</strong></span>
-                <span class="leg-item">H <strong>{{ lb.high_fmt }}</strong></span>
-                <span class="leg-item">L <strong>{{ lb.low_fmt }}</strong></span>
-                <span class="leg-item">C <strong>{{ lb.close_fmt }}</strong></span>
-                <span class="leg-item">Chg <strong>{{ lb.change_fmt }}</strong></span>
-                <span class="leg-item">Vol <strong>{{ lb.volume_fmt }}</strong></span>
-                <span class="leg-item leg-ma5">MA5 <strong>{{ lb.ma_5_fmt }}</strong></span>
-                <span class="leg-item leg-ma20">MA20 <strong>{{ lb.ma_20_fmt }}</strong></span>
-              {% else %}
-                <span class="leg-item">Latest ({{ result.latest_data_date }}): Close <strong>{{ result.latest_adjusted_close_formatted }}</strong></span>
-              {% endif %}
-            </div>
-
-            <div
-              id="chart-viewport"
-              class="chart-viewport"
-              tabindex="0"
-              role="region"
-              aria-roledescription="interactive historical daily candlestick chart"
-              aria-label="Historical daily {{ 'candlestick' if result.chart.mode == 'candlestick' else 'adjusted close' }} chart for {{ result.symbol }} from {{ result.chart.start_date }} to {{ result.chart.end_date }}"
-              aria-describedby="chart-kbd-help"
-            >
-              {% if result.chart.mode == "candlestick" and result.chart.ssr_svg %}
-                {% set s = result.chart.ssr_svg %}
-                <svg
-                  id="terminal-svg"
-                  viewBox="0 0 {{ s.width }} {{ s.height }}"
-                  class="terminal-svg"
-                  role="img"
-                  aria-label="{{ result.symbol }} daily candlesticks through {{ result.chart.latest_completed_bar }}"
-                >
-                  <title>{{ result.symbol }} historical daily adjusted candlesticks</title>
-                  <desc>Completed daily bars from {{ result.chart.start_date }} to {{ result.chart.end_date }}</desc>
-
-                  {% for tick in s.grid_ticks %}
-                    <line
-                      class="chart-grid-line"
-                      x1="{{ s.plot_left }}"
-                      y1="{{ tick.y }}"
-                      x2="{{ s.plot_right }}"
-                      y2="{{ tick.y }}"
-                    />
-                    <text
-                      class="chart-axis-text"
-                      x="{{ s.plot_right + 8 }}"
-                      y="{{ tick.y + 4 }}"
-                    >{{ tick.label }}</text>
-                  {% endfor %}
-
-                  {% if s.has_volume %}
-                    <line
-                      class="chart-pane-divider"
-                      x1="{{ s.plot_left }}"
-                      y1="{{ s.vol_top - 6 }}"
-                      x2="{{ s.plot_right }}"
-                      y2="{{ s.vol_top - 6 }}"
-                    />
-                    {% for c in s.candles %}
-                      {% if c.vol_y is not none %}
-                        <rect
-                          class="{{ 'vol-up' if c.is_up else 'vol-down' }}"
-                          x="{{ c.x }}"
-                          y="{{ c.vol_y }}"
-                          width="{{ c.width }}"
-                          height="{{ c.vol_h }}"
-                        />
+          <div id="chart-content" class="{% if not result %}is-hidden{% endif %}">
+            {% if result and result.chart %}
+              <div class="chart-meta-header">
+                <div class="symbol-headline">
+                  <div class="symbol-headline-left">
+                    <h2 id="chart-panel-heading" class="terminal-symbol">{{ result.symbol }}</h2>
+                    <span class="badge {% if result.is_training_symbol %}badge-warn{% else %}badge-neutral{% endif %}">
+                      {% if result.is_training_symbol %}
+                        Training-pool symbol (in-sample refit)
+                      {% else %}
+                        Unseen symbol (out-of-sample)
                       {% endif %}
+                    </span>
+                    <span class="badge badge-info">{{ result.chart.interval }}</span>
+                  </div>
+                  <button type="button" id="copy-link-btn" class="tool-btn copy-link-btn" data-copy-symbol="{{ result.symbol }}" aria-label="Copy shareable link for {{ result.symbol }}">
+                    Copy link
+                  </button>
+                </div>
+
+                <dl class="chart-spec-strip">
+                  <div>
+                    <dt>Source</dt>
+                    <dd>{{ result.chart.source }}</dd>
+                  </div>
+                  <div>
+                    <dt>Symbol</dt>
+                    <dd class="mono">{{ result.chart.symbol }}</dd>
+                  </div>
+                  <div>
+                    <dt>Adjustment</dt>
+                    <dd class="mono">{{ result.chart.adjustment }}</dd>
+                  </div>
+                  <div>
+                    <dt>Latest Completed Bar</dt>
+                    <dd class="mono tabular">{{ result.chart.latest_completed_bar }}</dd>
+                  </div>
+                  <div>
+                    <dt>Completed Bars</dt>
+                    <dd class="mono tabular">{{ result.completed_bars_used }}</dd>
+                  </div>
+                </dl>
+
+                <p class="historical-only-banner">
+                  <strong>Historical Data Only:</strong> {{ result.chart.historical_notice }}
+                  {% if result.excluded_today_bars > 0 %}
+                    ({{ result.excluded_today_bars }} in-progress bar(s) for today excluded.)
+                  {% endif %}
+                </p>
+
+                {% if result.chart.ohlc_status_note %}
+                  <p class="ohlc-notice">{{ result.chart.ohlc_status_note }}</p>
+                {% endif %}
+              </div>
+
+              <div class="chart-toolbar" role="toolbar" aria-label="Chart range and overlays">
+                <div class="toolbar-group" role="group" aria-label="Session window">
+                  <button type="button" class="tool-btn" data-range="22" aria-pressed="false">1M (22D)</button>
+                  <button type="button" class="tool-btn is-active" data-range="63" aria-pressed="true">3M (63D)</button>
+                  <button type="button" class="tool-btn" data-range="all" aria-pressed="false">6M (All)</button>
+                </div>
+                <div class="toolbar-group" role="group" aria-label="Chart display and indicators">
+                  <button
+                    type="button"
+                    class="tool-btn line-toggle"
+                    id="toggle-line"
+                    aria-pressed="false"
+                    {% if result.chart.mode != "candlestick" %}disabled{% endif %}
+                  >Line</button>
+                  <button
+                    type="button"
+                    class="tool-btn {% if result.chart.mode == 'candlestick' %}is-active{% endif %}"
+                    id="toggle-ma5"
+                    aria-pressed="{{ 'true' if result.chart.mode == 'candlestick' else 'false' }}"
+                    {% if result.chart.mode != "candlestick" %}disabled{% endif %}
+                  >MA 5</button>
+                  <button
+                    type="button"
+                    class="tool-btn {% if result.chart.mode == 'candlestick' %}is-active{% endif %}"
+                    id="toggle-ma20"
+                    aria-pressed="{{ 'true' if result.chart.mode == 'candlestick' else 'false' }}"
+                    {% if result.chart.mode != "candlestick" %}disabled{% endif %}
+                  >MA 20</button>
+                  <button
+                    type="button"
+                    class="tool-btn {% if result.chart.has_volume %}is-active{% endif %}"
+                    id="toggle-vol"
+                    aria-pressed="{{ 'true' if result.chart.has_volume else 'false' }}"
+                    {% if not result.chart.has_volume %}disabled{% endif %}
+                  >Volume</button>
+                </div>
+              </div>
+
+              <div id="ohlc-legend" class="ohlc-legend mono tabular" aria-live="off">
+                {% if result.chart.mode == "candlestick" and result.chart.summary.latest_bar %}
+                  {% set lb = result.chart.summary.latest_bar %}
+                  <span class="leg-item"><strong>{{ lb.date }}</strong></span>
+                  <span class="leg-item">O <strong>{{ lb.open_fmt }}</strong></span>
+                  <span class="leg-item">H <strong>{{ lb.high_fmt }}</strong></span>
+                  <span class="leg-item">L <strong>{{ lb.low_fmt }}</strong></span>
+                  <span class="leg-item">C <strong>{{ lb.close_fmt }}</strong></span>
+                  <span class="leg-item">Chg <strong>{{ lb.change_fmt }}</strong></span>
+                  <span class="leg-item">Vol <strong>{{ lb.volume_fmt }}</strong></span>
+                  <span class="leg-item leg-ma5">MA5 <strong>{{ lb.ma_5_fmt }}</strong></span>
+                  <span class="leg-item leg-ma20">MA20 <strong>{{ lb.ma_20_fmt }}</strong></span>
+                {% else %}
+                  <span class="leg-item">Latest ({{ result.latest_data_date }}): Close <strong>{{ result.latest_adjusted_close_formatted }}</strong></span>
+                {% endif %}
+              </div>
+
+              <div
+                id="chart-viewport"
+                class="chart-viewport"
+                tabindex="0"
+                role="region"
+                aria-roledescription="interactive historical daily candlestick chart"
+                aria-label="Historical daily {{ 'candlestick' if result.chart.mode == 'candlestick' else 'adjusted close' }} chart for {{ result.symbol }} from {{ result.chart.start_date }} to {{ result.chart.end_date }}"
+                aria-describedby="chart-kbd-help"
+              >
+                {% if result.chart.mode == "candlestick" and result.chart.ssr_svg %}
+                  {% set s = result.chart.ssr_svg %}
+                  <svg
+                    id="terminal-svg"
+                    viewBox="0 0 {{ s.width }} {{ s.height }}"
+                    class="terminal-svg"
+                    role="img"
+                    aria-label="{{ result.symbol }} daily candlesticks through {{ result.chart.latest_completed_bar }}"
+                  >
+                    <title>{{ result.symbol }} historical daily adjusted candlesticks</title>
+                    <desc>Completed daily bars from {{ result.chart.start_date }} to {{ result.chart.end_date }}</desc>
+                    {% for tick in s.grid_ticks %}
+                      <line class="chart-grid-line" x1="{{ s.plot_left }}" y1="{{ tick.y }}" x2="{{ s.plot_right }}" y2="{{ tick.y }}" />
+                      <text class="chart-axis-text" x="{{ s.plot_right + 8 }}" y="{{ tick.y + 4 }}">{{ tick.label }}</text>
                     {% endfor %}
-                  {% endif %}
-
-                  {% for c in s.candles %}
-                    <line
-                      class="{{ 'wick-up' if c.is_up else 'wick-down' }}"
-                      x1="{{ c.cx }}"
-                      y1="{{ c.y_high }}"
-                      x2="{{ c.cx }}"
-                      y2="{{ c.y_low }}"
-                    />
-                    <rect
-                      class="{{ 'body-up' if c.is_up else 'body-down' }}"
-                      x="{{ c.x }}"
-                      y="{{ c.y_rect }}"
-                      width="{{ c.width }}"
-                      height="{{ c.h_rect }}"
-                    />
-                  {% endfor %}
-
-                  {% if s.ma20_points %}
-                    <polyline class="ma20-line" points="{{ s.ma20_points }}" />
-                  {% endif %}
-                  {% if s.ma5_points %}
-                    <polyline class="ma5-line" points="{{ s.ma5_points }}" />
-                  {% endif %}
-
-                  <line
-                    class="last-price-line {{ 'is-up' if s.last_is_up else 'is-down' }}"
-                    x1="{{ s.plot_left }}"
-                    y1="{{ s.last_close_y }}"
-                    x2="{{ s.plot_right }}"
-                    y2="{{ s.last_close_y }}"
-                  />
-                  <rect
-                    class="last-price-tag {{ 'is-up' if s.last_is_up else 'is-down' }}"
-                    x="{{ s.plot_right + 2 }}"
-                    y="{{ s.last_close_y - 10 }}"
-                    width="70"
-                    height="20"
-                    rx="3"
-                  />
-                  <text
-                    class="last-price-text"
-                    x="{{ s.plot_right + 37 }}"
-                    y="{{ s.last_close_y + 4 }}"
-                    text-anchor="middle"
-                  >{{ s.last_close_label }}</text>
-
-                  {% for xt in s.x_ticks %}
-                    <text
-                      class="chart-axis-text"
-                      x="{{ xt.x }}"
-                      y="{{ s.height - 6 }}"
-                      text-anchor="{{ xt.anchor }}"
-                    >{{ xt.label }}</text>
-                  {% endfor %}
-                </svg>
-              {% elif result.chart.sparkline %}
-                {% set sp = result.chart.sparkline %}
-                <svg
-                  id="terminal-svg"
-                  viewBox="0 0 {{ sp.width }} {{ sp.height }}"
-                  class="terminal-svg"
-                  role="img"
-                  aria-label="Adjusted close trend for {{ result.symbol }}"
-                >
-                  <title>{{ result.symbol }} completed daily adjusted close</title>
-                  <polygon class="spark-area" points="{{ sp.area_points }}" />
-                  <polyline class="spark-line" points="{{ sp.line_points }}" />
-                  <circle class="spark-dot" cx="{{ sp.last_x }}" cy="{{ sp.last_y }}" r="4.5" />
-                </svg>
-              {% endif %}
-            </div>
-
-            <p id="chart-kbd-help" class="chart-kbd-help">
-              Hover or focus chart and use <kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd>
-              keys to inspect individual completed daily OHLC bars.
-            </p>
-            <div id="chart-sr-status" class="sr-only" aria-live="polite"></div>
-
-            <div class="summary-strip">
-              <div class="summary-stat">
-                <span class="stat-k">Period Range</span>
-                <strong class="stat-v mono tabular">{{ result.chart.start_date }} → {{ result.chart.end_date }}</strong>
-              </div>
-              <div class="summary-stat">
-                <span class="stat-k">Period Low / High</span>
-                <strong class="stat-v mono tabular">{{ result.chart.min_close_formatted }} / {{ result.chart.max_close_formatted }}</strong>
-              </div>
-              <div class="summary-stat">
-                <span class="stat-k">Window Change</span>
-                <strong class="stat-v mono tabular">{{ result.chart.window_change_formatted }}</strong>
-              </div>
-              {% if result.chart.mode == "candlestick" %}
-                <div class="summary-stat">
-                  <span class="stat-k">Up / Down Bars</span>
-                  <strong class="stat-v mono tabular">
-                    {{ result.chart.summary.up_sessions }} / {{ result.chart.summary.down_or_flat_sessions }}
-                  </strong>
-                </div>
-              {% endif %}
-            </div>
-
-            {% if result.chart.recent_rows_table %}
-              <details class="ohlc-table-details">
-                <summary>
-                  Completed Daily OHLCV Summary Table (Latest {{ result.chart.recent_rows_table | length }} Sessions)
-                </summary>
-                <div class="table-scroll">
-                  <table class="ohlc-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Date</th>
-                        <th scope="col" class="num-col">Open</th>
-                        <th scope="col" class="num-col">High</th>
-                        <th scope="col" class="num-col">Low</th>
-                        <th scope="col" class="num-col">Close</th>
-                        <th scope="col" class="num-col">Chg</th>
-                        <th scope="col" class="num-col">Volume</th>
-                        <th scope="col" class="num-col">MA 5</th>
-                        <th scope="col" class="num-col">MA 20</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {% for row in result.chart.recent_rows_table %}
-                        <tr>
-                          <td class="mono tabular">{{ row.date }}</td>
-                          <td class="mono tabular num-col">{{ row.open_fmt }}</td>
-                          <td class="mono tabular num-col">{{ row.high_fmt }}</td>
-                          <td class="mono tabular num-col">{{ row.low_fmt }}</td>
-                          <td class="mono tabular num-col">{{ row.close_fmt }}</td>
-                          <td class="mono tabular num-col">{{ row.change_fmt }}</td>
-                          <td class="mono tabular num-col">{{ row.volume_fmt }}</td>
-                          <td class="mono tabular num-col">{{ row.ma_5_fmt }}</td>
-                          <td class="mono tabular num-col">{{ row.ma_20_fmt }}</td>
-                        </tr>
+                    {% if s.has_volume %}
+                      <line class="chart-pane-divider" x1="{{ s.plot_left }}" y1="{{ s.vol_top - 6 }}" x2="{{ s.plot_right }}" y2="{{ s.vol_top - 6 }}" />
+                      {% for c in s.candles %}
+                        {% if c.vol_y is not none %}
+                          <rect class="{{ 'vol-up' if c.is_up else 'vol-down' }}" x="{{ c.x }}" y="{{ c.vol_y }}" width="{{ c.width }}" height="{{ c.vol_h }}" />
+                        {% endif %}
                       {% endfor %}
-                    </tbody>
-                  </table>
+                    {% endif %}
+                    {% for c in s.candles %}
+                      <line class="{{ 'wick-up' if c.is_up else 'wick-down' }}" x1="{{ c.cx }}" y1="{{ c.y_high }}" x2="{{ c.cx }}" y2="{{ c.y_low }}" />
+                      <rect class="{{ 'body-up' if c.is_up else 'body-down' }}" x="{{ c.x }}" y="{{ c.y_rect }}" width="{{ c.width }}" height="{{ c.h_rect }}" />
+                    {% endfor %}
+                    {% if s.ma20_points %}
+                      <polyline class="ma20-line" points="{{ s.ma20_points }}" />
+                    {% endif %}
+                    {% if s.ma5_points %}
+                      <polyline class="ma5-line" points="{{ s.ma5_points }}" />
+                    {% endif %}
+                    <line class="last-price-line {{ 'is-up' if s.last_is_up else 'is-down' }}" x1="{{ s.plot_left }}" y1="{{ s.last_close_y }}" x2="{{ s.plot_right }}" y2="{{ s.last_close_y }}" />
+                    <rect class="last-price-tag {{ 'is-up' if s.last_is_up else 'is-down' }}" x="{{ s.plot_right + 2 }}" y="{{ s.last_close_y - 10 }}" width="70" height="20" rx="2" />
+                    <text class="last-price-text" x="{{ s.plot_right + 37 }}" y="{{ s.last_close_y + 4 }}" text-anchor="middle">{{ s.last_close_label }}</text>
+                    {% for xt in s.x_ticks %}
+                      <text class="chart-axis-text" x="{{ xt.x }}" y="{{ s.height - 6 }}" text-anchor="{{ xt.anchor }}">{{ xt.label }}</text>
+                    {% endfor %}
+                  </svg>
+                {% elif result.chart.sparkline %}
+                  {% set sp = result.chart.sparkline %}
+                  <svg id="terminal-svg" viewBox="0 0 {{ sp.width }} {{ sp.height }}" class="terminal-svg" role="img" aria-label="Adjusted close trend for {{ result.symbol }}">
+                    <title>{{ result.symbol }} completed daily adjusted close</title>
+                    <polygon class="spark-area" points="{{ sp.area_points }}" />
+                    <polyline class="spark-line" points="{{ sp.line_points }}" />
+                    <circle class="spark-dot" cx="{{ sp.last_x }}" cy="{{ sp.last_y }}" r="4.5" />
+                  </svg>
+                {% endif %}
+              </div>
+
+              <p id="chart-kbd-help" class="chart-kbd-help">
+                Hover or focus chart and use <kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd>
+                keys to inspect individual completed daily OHLC bars.
+              </p>
+              <div id="chart-sr-status" class="sr-only" aria-live="polite"></div>
+
+              <div class="summary-strip">
+                <div class="summary-stat">
+                  <span class="stat-k">Period Range</span>
+                  <strong class="stat-v mono tabular">{{ result.chart.start_date }} → {{ result.chart.end_date }}</strong>
                 </div>
-              </details>
+                <div class="summary-stat">
+                  <span class="stat-k">Period Low / High</span>
+                  <strong class="stat-v mono tabular">{{ result.chart.min_close_formatted }} / {{ result.chart.max_close_formatted }}</strong>
+                </div>
+                <div class="summary-stat">
+                  <span class="stat-k">Window Change</span>
+                  <strong class="stat-v mono tabular">{{ result.chart.window_change_formatted }}</strong>
+                </div>
+                {% if result.chart.mode == "candlestick" %}
+                  <div class="summary-stat">
+                    <span class="stat-k">Up / Down Bars</span>
+                    <strong class="stat-v mono tabular">
+                      {{ result.chart.summary.up_sessions }} / {{ result.chart.summary.down_or_flat_sessions }}
+                    </strong>
+                  </div>
+                {% endif %}
+              </div>
+
+              {% if result.chart.recent_rows_table %}
+                <details class="ohlc-table-details">
+                  <summary>
+                    Completed Daily OHLCV Summary Table (Latest {{ result.chart.recent_rows_table | length }} Sessions)
+                  </summary>
+                  <div class="responsive-table-wrap">
+                    <table class="ohlc-table stack-mobile">
+                      <thead>
+                        <tr>
+                          <th scope="col">Date</th>
+                          <th scope="col" class="num-col">Open</th>
+                          <th scope="col" class="num-col">High</th>
+                          <th scope="col" class="num-col">Low</th>
+                          <th scope="col" class="num-col">Close</th>
+                          <th scope="col" class="num-col">Chg</th>
+                          <th scope="col" class="num-col">Volume</th>
+                          <th scope="col" class="num-col">MA 5</th>
+                          <th scope="col" class="num-col">MA 20</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for row in result.chart.recent_rows_table %}
+                          <tr>
+                            <td class="mono tabular" data-label="Date">{{ row.date }}</td>
+                            <td class="mono tabular num-col" data-label="Open">{{ row.open_fmt }}</td>
+                            <td class="mono tabular num-col" data-label="High">{{ row.high_fmt }}</td>
+                            <td class="mono tabular num-col" data-label="Low">{{ row.low_fmt }}</td>
+                            <td class="mono tabular num-col" data-label="Close">{{ row.close_fmt }}</td>
+                            <td class="mono tabular num-col" data-label="Chg">{{ row.change_fmt }}</td>
+                            <td class="mono tabular num-col" data-label="Volume">{{ row.volume_fmt }}</td>
+                            <td class="mono tabular num-col" data-label="MA 5">{{ row.ma_5_fmt }}</td>
+                            <td class="mono tabular num-col" data-label="MA 20">{{ row.ma_20_fmt }}</td>
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              {% endif %}
+            {% endif %}
+          </div>
+        </section>
+
+        <section
+          id="news-panel"
+          aria-labelledby="news-heading"
+          class="panel news-panel {% if not result %}is-hidden{% endif %}"
+        >
+          {% if result and result.news %}
+            {% set nw = result.news %}
+            <div class="news-header">
+              <div class="news-title-group">
+                <h2 id="news-heading">Symbol News &amp; Headline Sentiment</h2>
+                <span class="badge {% if nw.status == 'ok' %}badge-info{% elif nw.status in ['stale', 'rate_limited'] %}badge-warn{% else %}badge-neutral{% endif %}">
+                  Status: {{ nw.status }}
+                </span>
+              </div>
+              <span class="news-source-meta">Source: {{ nw.source_name }}</span>
+            </div>
+
+            <p class="news-status-note">{{ nw.status_note }}</p>
+
+            {% set news_items = nw["items"] %}
+            {% if news_items %}
+              <div class="news-ticker-strip" role="region" aria-label="Recent headline summary">
+                {% for item in news_items %}
+                  <div class="ticker-pill">
+                    <span class="sent-tag sent-{{ item.sentiment_label }}">
+                      {{ item.sentiment_label }} {{ "%+.2f"|format(item.sentiment_score) }}
+                    </span>
+                    {% if item.url %}
+                      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer" class="ticker-pill-link">{{ item.title }}</a>
+                    {% else %}
+                      <span class="ticker-pill-text">{{ item.title }}</span>
+                    {% endif %}
+                  </div>
+                {% endfor %}
+              </div>
+
+              <div class="sentiment-summary-box">
+                <div class="sentiment-summary-top">
+                  <div>
+                    <span class="sent-k">Aggregate Tone</span>
+                    <strong class="sent-tone">{{ nw.overall_tone | title }}</strong>
+                  </div>
+                  <div class="sent-counts mono tabular">
+                    <span class="sent-tag sent-positive">Pos {{ nw.positive_count }}</span>
+                    <span class="sent-tag sent-neutral">Neu {{ nw.neutral_count }}</span>
+                    <span class="sent-tag sent-negative">Neg {{ nw.negative_count }}</span>
+                    <span class="sent-mean">Mean {{ "%+.2f"|format(nw.mean_sentiment_score) }}</span>
+                  </div>
+                </div>
+
+                {% set total_n = news_items | length %}
+                <div class="sentiment-meter" role="img" aria-label="Positive {{ nw.positive_count }}, neutral {{ nw.neutral_count }}, negative {{ nw.negative_count }} headlines">
+                  <div class="meter-pos" style="width: {{ (nw.positive_count * 100.0 / total_n) | round(1) }}%"></div>
+                  <div class="meter-neu" style="width: {{ (nw.neutral_count * 100.0 / total_n) | round(1) }}%"></div>
+                  <div class="meter-neg" style="width: {{ (nw.negative_count * 100.0 / total_n) | round(1) }}%"></div>
+                </div>
+
+                <p class="tentative-relevance-note">
+                  <strong>Tentative Directional Relevance:</strong> {{ nw.tentative_relevance_note }}
+                </p>
+                <p class="sentiment-method-note">
+                  <strong>Method:</strong> {{ nw.method_description }}
+                </p>
+                <p class="sentiment-method-note">
+                  <strong>Attribution:</strong> {{ nw.citation_text }}
+                </p>
+              </div>
+
+              <ul class="news-list">
+                {% for item in news_items %}
+                  <li class="news-item">
+                    <div class="news-item-meta">
+                      <span class="sent-tag sent-{{ item.sentiment_label }}">
+                        {{ item.sentiment_label }} ({{ "%+.2f"|format(item.sentiment_score) }})
+                      </span>
+                      <span class="badge badge-neutral">
+                        {{ "Direct mention" if item.relevance == "direct" else "Feed-associated" }}
+                      </span>
+                      <span class="news-pub">{{ item.publisher }}</span>
+                      {% if item.published_at %}
+                        <time class="news-time mono tabular">{{ item.published_at }}</time>
+                      {% endif %}
+                    </div>
+                    <div class="news-item-title">
+                      {% if item.url %}
+                        <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+                      {% else %}
+                        <span>{{ item.title }}</span>
+                      {% endif %}
+                    </div>
+                    {% if item.positive_terms or item.negative_terms %}
+                      <p class="news-terms mono">
+                        Matched lexicon terms:
+                        {% if item.positive_terms %}+[{{ item.positive_terms | join(", ") }}]{% endif %}
+                        {% if item.negative_terms %}-[{{ item.negative_terms | join(", ") }}]{% endif %}
+                        {% if item.negated_terms %}(negated: {{ item.negated_terms | join(", ") }}){% endif %}
+                      </p>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="tentative-relevance-note">{{ nw.tentative_relevance_note }}</p>
+              <p class="sentiment-method-note"><strong>Method:</strong> {{ nw.method_description }}</p>
             {% endif %}
           {% endif %}
-        </div>
-      </section>
-
-      <section
-        id="news-panel"
-        aria-labelledby="news-heading"
-        class="panel news-panel {% if not result %}is-hidden{% endif %}"
-      >
-        {% if result and result.news %}
-          {% set nw = result.news %}
-          <div class="news-header">
-            <div class="news-title-group">
-              <h2 id="news-heading">Symbol News &amp; Headline Sentiment</h2>
-              <span class="badge {% if nw.status == 'ok' %}badge-info{% elif nw.status in ['stale', 'rate_limited'] %}badge-warn{% else %}badge-neutral{% endif %}">
-                Status: {{ nw.status }}
-              </span>
-            </div>
-            <span class="news-source-meta">Source: {{ nw.source_name }}</span>
-          </div>
-
-          <p class="news-status-note">{{ nw.status_note }}</p>
-
-          {% set news_items = nw["items"] %}
-          {% if news_items %}
-            <div class="news-ticker-strip" role="region" aria-label="Recent headline ticker strip">
-              {% for item in news_items %}
-                <div class="ticker-pill">
-                  <span class="sent-tag sent-{{ item.sentiment_label }}">
-                    {{ item.sentiment_label }} {{ "%+.2f"|format(item.sentiment_score) }}
-                  </span>
-                  {% if item.url %}
-                    <a
-                      href="{{ item.url }}"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="ticker-pill-link"
-                    >{{ item.title }}</a>
-                  {% else %}
-                    <span class="ticker-pill-text">{{ item.title }}</span>
-                  {% endif %}
-                </div>
-              {% endfor %}
-            </div>
-
-            <div class="sentiment-summary-box">
-              <div class="sentiment-summary-top">
-                <div>
-                  <span class="sent-k">Aggregate Tone</span>
-                  <strong class="sent-tone">{{ nw.overall_tone | title }}</strong>
-                </div>
-                <div class="sent-counts mono tabular">
-                  <span class="sent-tag sent-positive">Pos {{ nw.positive_count }}</span>
-                  <span class="sent-tag sent-neutral">Neu {{ nw.neutral_count }}</span>
-                  <span class="sent-tag sent-negative">Neg {{ nw.negative_count }}</span>
-                  <span class="sent-mean">Mean {{ "%+.2f"|format(nw.mean_sentiment_score) }}</span>
-                </div>
-              </div>
-
-              {% set total_n = news_items | length %}
-              <div class="sentiment-meter" role="img" aria-label="Positive {{ nw.positive_count }}, neutral {{ nw.neutral_count }}, negative {{ nw.negative_count }} headlines">
-                <div class="meter-pos" style="width: {{ (nw.positive_count * 100.0 / total_n) | round(1) }}%"></div>
-                <div class="meter-neu" style="width: {{ (nw.neutral_count * 100.0 / total_n) | round(1) }}%"></div>
-                <div class="meter-neg" style="width: {{ (nw.negative_count * 100.0 / total_n) | round(1) }}%"></div>
-              </div>
-
-              <p class="tentative-relevance-note">
-                <strong>Tentative Directional Relevance:</strong> {{ nw.tentative_relevance_note }}
-              </p>
-              <p class="sentiment-method-note">
-                <strong>Method:</strong> {{ nw.method_description }}
-              </p>
-              <p class="sentiment-method-note">
-                <strong>Attribution:</strong> {{ nw.citation_text }}
-                
-              </p>
-            </div>
-
-            <ul class="news-list">
-              {% for item in news_items %}
-                <li class="news-item">
-                  <div class="news-item-meta">
-                    <span class="sent-tag sent-{{ item.sentiment_label }}">
-                      {{ item.sentiment_label }} ({{ "%+.2f"|format(item.sentiment_score) }})
-                    </span>
-                    <span class="badge badge-neutral">
-                      {{ "Direct mention" if item.relevance == "direct" else "Feed-associated" }}
-                    </span>
-                    <span class="news-pub">{{ item.publisher }}</span>
-                    {% if item.published_at %}
-                      <time class="news-time mono tabular">{{ item.published_at }}</time>
-                    {% endif %}
-                  </div>
-                  <div class="news-item-title">
-                    {% if item.url %}
-                      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">
-                        {{ item.title }}
-                      </a>
-                    {% else %}
-                      <span>{{ item.title }}</span>
-                    {% endif %}
-                  </div>
-                  {% if item.positive_terms or item.negative_terms %}
-                    <p class="news-terms mono">
-                      Matched lexicon terms:
-                      {% if item.positive_terms %}+[{{ item.positive_terms | join(", ") }}]{% endif %}
-                      {% if item.negative_terms %}-[{{ item.negative_terms | join(", ") }}]{% endif %}
-                      {% if item.negated_terms %}(negated: {{ item.negated_terms | join(", ") }}){% endif %}
-                    </p>
-                  {% endif %}
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="tentative-relevance-note">{{ nw.tentative_relevance_note }}</p>
-            <p class="sentiment-method-note"><strong>Method:</strong> {{ nw.method_description }}</p>
-          {% endif %}
-        {% endif %}
-      </section>
+        </section>
       </div>
 
       <aside class="dock-column" aria-label="Experimental direction model and benchmark evidence">
         <section id="forecast" class="panel{% if not result %} is-hidden{% endif %}" aria-live="polite">
-          <h2>Next session <span id="forecast-symbol">{{ result.symbol if result else "" }}</span></h2>
-          <p>XGBoost · Rolling regional calibration</p>
-          <div class="score-grid">
-            <div class="score-metric score-up">Higher<strong id="cal-up" class="score-value">{{ result.calibrated.up_label if result else "" }}</strong></div>
-            <div class="score-metric score-down">Flat or lower<strong id="cal-down" class="score-value">{{ result.calibrated.flat_or_down_label if result else "" }}</strong></div>
+          <div class="panel-head-row">
+            <h2>Next session</h2>
+            <span id="forecast-symbol" class="symbol-pill">{{ result.symbol if result else "" }}</span>
           </div>
-          <p id="bias-note">{{ result.calibrated.bias_note if result else "" }}</p>
-          <p>No reliable directional edge. The probability uses prices alone. The combined signal also uses news.</p>
-          <a href="/model">See methodology and performance ↗</a>
+          <p class="panel-sub">XGBoost · Rolling regional calibration</p>
+          <div class="score-grid">
+            <div class="score-metric score-up">
+              <span class="score-label">Higher</span>
+              <strong id="cal-up" class="score-value">{{ result.calibrated.up_label if result else "" }}</strong>
+            </div>
+            <div class="score-metric score-down">
+              <span class="score-label">Flat or lower</span>
+              <strong id="cal-down" class="score-value">{{ result.calibrated.flat_or_down_label if result else "" }}</strong>
+            </div>
+          </div>
+          <p id="bias-note" class="panel-note">{{ result.calibrated.bias_note if result else "" }}</p>
+          <p class="panel-note">No reliable directional edge. The probability uses prices alone. The combined signal also uses news.</p>
+          <a class="inline-cta" href="/model">See methodology and performance ↗</a>
         </section>
+
         <section
           id="result-section"
           aria-labelledby="score-panel-heading"
@@ -618,70 +632,75 @@
           class="panel score-panel {% if not result %}is-hidden{% endif %}"
         >
           {% if result %}
-            <details><summary>Original uncalibrated model and features</summary><div class="score-panel-top">
-              <h2 id="score-panel-heading">Experimental Next-Session Score</h2>
-              <span class="badge badge-caution">Uncalibrated · Not Trading Advice</span>
-            </div>
-            <p class="score-target">XGBoost · Uncalibrated model probabilities<br>Next-session adjusted close return &gt; 0</p>
-
-            <div class="score-grid">
-              <div class="score-metric score-up">
-                <span class="score-label">Higher close</span>
-                <strong class="score-value tabular">{{ result.up_percent }}</strong>
+            <details>
+              <summary>Original uncalibrated model and features</summary>
+              <div class="score-panel-top">
+                <h2 id="score-panel-heading">Experimental Next-Session Score</h2>
+                <span class="badge badge-caution">Uncalibrated · Not Trading Advice</span>
               </div>
-              <div class="score-metric score-down">
-                <span class="score-label">Unchanged or lower</span>
-                <strong class="score-value tabular">{{ result.down_or_flat_percent }}</strong>
+              <p class="score-target">XGBoost · Uncalibrated model probabilities<br>Next-session adjusted close return &gt; 0</p>
+
+              <div class="score-grid">
+                <div class="score-metric score-up">
+                  <span class="score-label">Higher close</span>
+                  <strong class="score-value tabular">{{ result.up_percent }}</strong>
+                </div>
+                <div class="score-metric score-down">
+                  <span class="score-label">Unchanged or lower</span>
+                  <strong class="score-value tabular">{{ result.down_or_flat_percent }}</strong>
+                </div>
               </div>
-            </div>
 
-            <div
-              class="split-bar"
-              role="img"
-              aria-label="Uncalibrated up score {{ result.up_percent }} versus unchanged or lower score {{ result.down_or_flat_percent }}"
-            >
-              <div class="split-bar-up" style="width: {{ result.up_percent }}"></div>
-            </div>
+              <div
+                class="split-bar"
+                role="img"
+                aria-label="Uncalibrated up score {{ result.up_percent }} versus unchanged or lower score {{ result.down_or_flat_percent }}"
+              >
+                <div class="split-bar-up" style="width: {{ result.up_percent }}"></div>
+              </div>
 
-            <p class="session-caveat">{{ result.next_session_note }}</p>
-            <p class="result-subnote">{{ result.symbol_cohort_note }}</p>
-            <p class="disclaimer-inline">
-              <strong>Not trading advice:</strong> {{ result.score_disclaimer }}
-            </p>
+              <p class="session-caveat">{{ result.next_session_note }}</p>
+              <p class="result-subnote">{{ result.symbol_cohort_note }}</p>
+              <p class="disclaimer-inline">
+                <strong>Not trading advice:</strong> {{ result.score_disclaimer }}
+              </p>
 
-            <div class="features-block">
-              <h3>Exact 6 Model Features (Latest Completed Bar)</h3>
-              <div class="table-scroll">
-                <table class="features-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">#</th>
-                      <th scope="col">Feature</th>
-                      <th scope="col" class="num-col">Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {% for feat in result.features %}
+              <div class="features-block">
+                <h3>Exact 6 Model Features (Latest Completed Bar)</h3>
+                <div class="responsive-table-wrap">
+                  <table class="features-table stack-mobile">
+                    <thead>
                       <tr>
-                        <td class="mono tabular">{{ loop.index }}</td>
-                        <td>
-                          <span class="feat-name mono">{{ feat.name }}</span>
-                          <span class="feat-label">{{ feat.label }} · <code>{{ feat.formula }}</code></span>
-                        </td>
-                        <td class="mono tabular num-col">{{ feat.formatted }}</td>
+                        <th scope="col">#</th>
+                        <th scope="col">Feature</th>
+                        <th scope="col" class="num-col">Value</th>
                       </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {% for feat in result.features %}
+                        <tr>
+                          <td class="mono tabular" data-label="#">{{ loop.index }}</td>
+                          <td data-label="Feature">
+                            <span class="feat-name mono">{{ feat.name }}</span>
+                            <span class="feat-label">{{ feat.label }} · <code>{{ feat.formula }}</code></span>
+                          </td>
+                          <td class="mono tabular num-col" data-label="Value">{{ feat.formatted }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
             </details>
           {% endif %}
         </section>
 
         <section id="pulse" class="panel is-hidden" aria-live="polite">
-          <h2>Market pulse <span id="pulse-symbol"></span></h2>
-          <p id="pulse-date"></p>
+          <div class="panel-head-row">
+            <h2>Market pulse</h2>
+            <span id="pulse-symbol" class="symbol-pill"></span>
+          </div>
+          <p id="pulse-date" class="panel-sub"></p>
           <div class="pulse-row"><span>20-session closing range</span><b id="pulse-pct"></b></div>
           <div class="pulse-track"><i id="pulse-pin"></i></div>
           <div class="pulse-row"><b id="pulse-low"></b><b id="pulse-high"></b></div>
@@ -696,10 +715,25 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <p>
-        StockLab · Experimental models · Historical bars only · Not investment or trading advice.
-      </p>
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="footer-brand" href="/">StockLab</a>
+          <p class="footer-note">Experimental models · Historical bars only · Not investment or trading advice.</p>
+        </div>
+        <ul class="footer-links" aria-label="Footer navigation">
+          <li><a href="/">Terminal</a></li>
+          <li><a href="/model">Model &amp; Audit</a></li>
+          <li><a href="/api/provenance" target="_blank" rel="noopener noreferrer">Provenance JSON</a></li>
+          <li><a href="/api/calibration" target="_blank" rel="noopener noreferrer">Calibration JSON</a></li>
+          <li><a href="/health" target="_blank" rel="noopener noreferrer">Health</a></li>
+          <li><a href="https://github.com/BreakingMach/StockLab" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+          <li><a href="https://github.com/BreakingMach/StockLab/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></li>
+        </ul>
+      </div>
+      <div class="footer-copy">
+        © <span data-current-year>{{ current_year }}</span> StockLab · Open-source research workbench
+      </div>
     </div>
   </footer>
 

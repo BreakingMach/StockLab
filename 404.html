@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>404 Page Not Found — StockLab</title>
+  <meta name="description" content="The requested StockLab page could not be found. Return to the project overview or launch the research terminal.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#FF4D4D">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="shell nav-bar">
+      <a class="brand" href="index.html" aria-label="StockLab home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="square">
+            <path d="M8 6v20M16 4v24M24 9v14"/>
+            <rect x="5" y="13" width="6" height="7" fill="#FF4D4D"/>
+            <rect x="13" y="10" width="6" height="10" fill="#10D98E"/>
+            <rect x="21" y="12" width="6" height="6" fill="#2563EB"/>
+          </svg>
+        </span>
+        <span>StockLab</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a class="nav-link" href="index.html">Overview</a>
+        <a class="nav-link" href="index.html#evidence">Results</a>
+        <a class="nav-link" href="https://github.com/BreakingMach/StockLab" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <a class="nav-link nav-cta" href="launch.html">Launch ↗</a>
+      </nav>
+
+      <button
+        type="button"
+        id="mobile-menu-toggle"
+        class="menu-toggle"
+        aria-expanded="false"
+        aria-controls="mobile-nav"
+        aria-label="Toggle navigation menu"
+      >
+        <span aria-hidden="true">☰</span>
+        <span data-menu-label>Menu</span>
+      </button>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <div class="shell">
+        <ul class="mobile-nav-list">
+          <li><a href="index.html">Overview <span>→</span></a></li>
+          <li><a href="index.html#evidence">Results <span>→</span></a></li>
+          <li><a href="https://github.com/BreakingMach/StockLab" target="_blank" rel="noopener noreferrer">GitHub <span>↗</span></a></li>
+          <li><a class="mobile-cta" href="launch.html">Launch StockLab <span>↗</span></a></li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="shell center-stage">
+    <section class="stage-card" aria-labelledby="error-title">
+      <div class="error-code-stamp" aria-hidden="true">404</div>
+      <h1 id="error-title">Page not found.</h1>
+      <p>The URL you opened does not exist on StockLab. It may have been moved, mistyped, or removed.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="index.html">Back to overview</a>
+        <a class="btn btn-mint" href="launch.html">Launch terminal ↗</a>
+        <a class="btn btn-secondary" href="https://github.com/BreakingMach/StockLab/issues" target="_blank" rel="noopener noreferrer">Report broken link</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">
+      <div class="footer-grid">
+        <div>
+          <a class="footer-brand" href="index.html">StockLab</a>
+          <p class="footer-note">Experimental equity direction research only. Not investment or trading advice.</p>
+        </div>
+        <ul class="footer-links" aria-label="Footer navigation">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="launch.html">Launch terminal</a></li>
+          <li><a href="https://github.com/BreakingMach/StockLab" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+          <li><a href="https://github.com/BreakingMach/StockLab/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></li>
+        </ul>
+      </div>
+      <div class="footer-copy">
+        © <span data-current-year>2026</span> StockLab · Open-source research workbench
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js" defer></script>
+</body>
+</html>
