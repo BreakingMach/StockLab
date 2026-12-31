@@ -6,7 +6,9 @@
 
 ### Active V3 API and model
 
-- `GET /api/price-forecast?symbol=AAPL` returns the experimental estimated next adjusted close, model range, no-change baseline and range, MA 5/20/50/200, previous 252-session performance, sorted feature contributions and separately retrieved news.
+The current terminal uses the redesigned responsive dark/light dashboard. The forecast, charts and news are independently requested; detailed research disclosures and feature breakdowns live on `/model`. See [MODEL.md](MODEL.md) for the exchange-calendar implementation and 962-observation challenger benchmark. V3 remains active because no challenger established a reliable edge.
+
+- `GET /api/price-forecast?symbol=AAPL` returns the experimental estimated next adjusted close, model range, no-change baseline and range, MA 5/20/50/200, previous 252-session performance and sorted feature contributions. News is included by default for API compatibility; the dashboard sets `include_news=false` and independently calls `/api/news`.
 - `GET /api/price-model` returns recorded model provenance, evaluation gates and feature order.
 - `GET /api/chart` is independent of forecast eligibility; it omits invalid closes/candles without imputation and labels the last valid date and data-quality issue. V3 requires 253 valid completed sessions from a two-year request and withholds predictions on invalid latest inputs.
 - `model/price_v3.json` contains the exact scaler mean/scale, Ridge coefficients, intercept and calibrated range factors extracted from the tested Kaggle artifact. `app/price_forecast.py` uses the frozen numeric calculation directly; it does not load a pickle.
@@ -20,9 +22,9 @@
 
 ## Architecture and model contract
 
-FastAPI serves the Jinja2 terminal and JSON APIs. The browser requests `/api/chart` separately from `/api/price-forecast`, so a chart can load before or without successful inference and news retrieval. A short-lived cache is keyed by ticker and requested period. The legacy `/api/predict` endpoint remains callable. The chart uses browser-rendered SVG candles and volume, with close-only fallback for unavailable OHLC prices.
+FastAPI serves the Jinja2 terminal and JSON APIs. The browser independently requests `/api/chart`, `/api/price-forecast?include_news=false` and `/api/news`, so a failure in one source does not block the others. Daily snapshots expire at the next minute boundary. The legacy `/api/predict` endpoint remains callable and loads XGBoost only on first use. The chart uses browser-rendered SVG candles and volume, with close-only fallback for unavailable OHLC prices.
 
-Two model artifacts have distinct roles:
+V3 is the active price estimator. The following two legacy direction-model artifacts have distinct archival and compatibility roles:
 
 - **Raw pooled classifier:** `model/pooled_equity_model.json` (XGBoost JSON, refit across 10,862 labeled rows through 2026-12-23 on MSFT, JPM, INFY.NS and HINDCOPPER.NS). The raw `predict_proba` score is uncalibrated; the original notebook's chronological test is documented below.
 - **Chronological classifier:** `model/chronological.json`, trained through 2022 on the same four equities. `research.py` loads this model and a rolling regional sigmoid from `model/audit.json`; the model fingerprint must match the audit. The latest fit uses outcomes through 2026-12-23. BSE and NSE symbols share the India adjustment. These scores are separately reported from the raw classifier.
@@ -30,7 +32,7 @@ Two model artifacts have distinct roles:
 Both use the same documented feature pipeline:
 
 - Yahoo Finance daily data via `yfinance.Ticker(symbol).history(period="6mo", auto_adjust=True)`.
-- Bars dated today (in the exchange timezone) are excluded: `prices.index < pd.Timestamp.now(tz=prices.index.tz).normalize()`.
+- Market data is tagged against exchange-specific completed sessions using pandas-market-calendars and an Indian closure overlay. See [MODEL.md](MODEL.md) for coverage and calendar limitations.
 - Exact feature order:
   1. `return_1`: `close.pct_change(1, fill_method=None)`
   2. `return_5`: `close.pct_change(5, fill_method=None)`
@@ -40,7 +42,7 @@ Both use the same documented feature pipeline:
   6. `volatility_20`: `return_1.rolling(20).std()`
 - Target: `forward_return = close.shift(-1) / close - 1`; `target = (forward_return > 0).astype(int)` (next adjusted close strictly higher versus unchanged or lower).
 - Minimum history: 21 completed daily bars with finite positive adjusted close.
-- The latest completed bar is rejected when older than the configured staleness limit (10 calendar days by default).
+- The legacy pipeline retains a configurable maximum staleness limit; V3 additionally rejects incomplete or invalid latest required completed-session inputs.
 
 ### Symbol coverage and news
 
@@ -78,7 +80,7 @@ See [audit.json](model/audit.json) for full metrics by symbol, market, and year,
 
 ### Combined research rule
 
-The combined signal is different from the calibrated next-close estimate. It adds model (±30 points), trend (±25), momentum (±15), 14-session RSI (±10) and recent direct-match headline sentiment (±20), then rounds the total. Buy denotes a score of at least +30, Sell at most -30, and Hold everything in between. Multiple inputs use the same price history, and missing/stale news contributes zero. These weights are heuristic; no historical timestamped news validation, execution costs, spreads or slippage assessment is included. The full calculation is documented at `/model` in the UI and implemented in [signal.py](app/signal.py).
+The combined signal is different from the calibrated next-close estimate. It adds model (±30 points), trend (±25), momentum (±15), 14-session RSI (±10) and recent direct-match headline sentiment (±20), then rounds the total. Buy denotes a score of at least +30, Sell at most -30, and Hold everything in between. Multiple inputs use the same price history, and missing/stale news contributes zero. These weights are heuristic; no historical timestamped news validation, execution costs, spreads or slippage assessment is included. This archived rule is documented at `/model` in the UI and implemented in [signal.py](app/signal.py).
 
 ## Project structure
 
@@ -90,7 +92,9 @@ The combined signal is different from the calibrated next-close estimate. It add
 | `app/news.py`, `app/sentiment.py` | Headline retrieval, sanitization and lexicon score |
 | `app/research.py`, `app/signal.py` | Regional calibration and heuristic combined rule |
 | `app/templates/`, `app/static/` | Responsive terminal, model audit page, interactions, light/dark themes and controllable motion |
-| `model/` | Two classifier artifacts, calibration metadata and bias audit |
+| `app/price_forecast.py`, `app/sessions.py` | Active V3 feature pipeline, price estimate and session calendars |
+| `model/` | V3 numeric model, walk-forward results, legacy classifier artifacts and audits |
+| `benchmark.py`, `MODEL.md` | Follow-up model comparison, methodology and operations |
 | `audit.py`, `collect_audit.py`, `train_calibration.py` | Evaluation and calibration workflow |
 | `tests/` | Feature/model parity, API/UI, chart, market data, news, audit and rule tests |
 | `pooled-equity-research.ipynb` | Original pooled classifier research |
@@ -121,6 +125,7 @@ Tests cover completed-bar and feature parity, chart/adjustment behavior and OHLC
 | `STOCK_APP_MAX_STALENESS_DAYS` | `10` | Maximum calendar days since latest completed bar |
 | `STOCK_APP_HISTORY_PERIOD` | `6mo` | Requested Yahoo Finance history window |
 | `NEWS_PROVIDER` | unset (default equity headlines in the standalone app) | Set `gdelt` to evaluate the alternate GDELT DOC metadata provider |
+| `TIINGO_TOKEN` | unset | Optional server-side fallback for eligible US equities; credentialed testing required |
 
 ### API endpoints
 
@@ -130,12 +135,15 @@ Tests cover completed-bar and feature parity, chart/adjustment behavior and OHLC
 | `POST /` | HTML form fallback |
 | `GET /api/symbols?q=NVDA` | Search supported equity symbols |
 | `GET /api/chart?symbol=NVDA` | Historical chart payload independent of inference and news |
+| `GET /api/news?symbol=AAPL` | Independent headline sentiment and attributed articles |
+| `GET /api/price-forecast?symbol=AAPL&include_news=false` | Active V3 price estimate, baseline, range and feature details |
+| `GET /api/price-model` | Active V3 provenance and model evidence |
 | `POST /api/predict` | JSON request `{"symbol":"AAPL"}`; raw model and calibrated estimate, combined signal, news and chart |
 | `GET /model` | Model & audit guide |
 | `GET /api/provenance` | Raw pooled model provenance and original test metrics |
 | `GET /api/calibration` | Chronological calibration/bias audit |
 | `GET /api/xagusd/status`, `GET /api/spot/silver` | Legacy standalone silver status and indicative quote |
-| `GET /health` | Shallow readiness and raw-model-loaded check |
+| `GET /health` | V3 readiness and model metadata; legacy model need not be loaded |
 
 ## Deployment
 
@@ -153,6 +161,6 @@ If deploying the `stock-app/` directory itself as the repository root, use its o
 
 - The original out-of-sample classifier trailed naive majority baselines; the later exploratory calibration does not establish statistically reliable improvement over a fixed historical rate. Combined research signal performance is unproven.
 - The raw pooled artifact was refit on all labeled training-symbol rows through 2026-12-23; its historical training-symbol scores may be in-sample. The separate chronological model must not be confused with that refitted artifact.
-- The next-session target refers to the session immediately following the latest completed bar, which may already be in progress or finished depending on exchange timezone and holidays.
+- V3 forecasts the session following the latest required completed bar. Exchange-calendar metadata is used to gate stale inputs, but unscheduled closures, market-specific exceptions and historical gaps require independent verification.
 - Yahoo Finance historical prices and news coverage depend on upstream availability and may be delayed, rate-limited, incomplete or unavailable. No live quote guarantee or order execution.
-- News may arrive after the close; the signal is a contemporary heuristic rather than a historically validated model. No fees, spreads or slippage are assessed.
+- News is contextual, not a V3 feature. No suitable historical point-in-time archive was supplied; the legacy combined direction rule remains an unvalidated heuristic. No fees, spreads or slippage are assessed.

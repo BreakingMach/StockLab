@@ -1,67 +1,78 @@
-# StockLab
+<p align="center">
+  <img src="stock-app/app/static/stocklab.svg" alt="StockLab logo" width="76">
+</p>
 
-An experimental machine-learning terminal for **next-session adjusted closing-price research** in US and Indian markets using Ridge regression, FastAPI, historical market data and separately displayed news sentiment. The prior XGBoost direction experiments remain available for reproducibility.
+<h1 align="center">StockLab</h1>
+<p align="center"><strong>ML-powered equity research terminal for US and Indian markets</strong></p>
+<p align="center">
+  <a href="https://breakingmach.github.io/StockLab/launch.html">Launch StockLab</a> ·
+  <a href="https://stocklab-qf07.onrender.com/">Live terminal</a> ·
+  <a href="https://stocklab-qf07.onrender.com/model">Research &amp; Model Audit</a>
+</p>
 
-[**Launch StockLab**](https://breakingmach.github.io/StockLab/launch.html) · [Project overview](https://breakingmach.github.io/StockLab/) · [Model & audit](https://stocklab-qf07.onrender.com/model)
+StockLab brings together historical market data, technical indicators, experimental next-session adjusted closing-price forecasts and headline sentiment in a compact, responsive financial research dashboard. Built with Python, FastAPI and scikit-learn, it supports US, NSE and BSE equities.
 
-The hosted app uses Render's free tier and may take about a minute to wake after inactivity. Use the launch link above: it checks server readiness and opens the terminal only after the model is loaded. The launcher stops checking after two minutes and offers a manual retry; it does not keep the service running in the background.
+> **Research only.** V3 is an experimental model, not a live quote, validated trading signal or investment recommendation. Testing has not established a statistically reliable advantage over the previous-close baseline.
 
-## Research terminal
+## Dashboard
 
-[Model methodology, walk-forward results and limitations](stock-app/MODEL.md)
+![StockLab desktop dashboard redesign](stock-app/terminal-1440.jpg)
 
-V3 remains experimental. On the two-symbol comparison, previous close had lower mean absolute error. V3 had slightly lower root mean squared error. News is independent of the price estimate.
-
-![Desktop equity research view](stock-app/terminal-1440.jpg)
-
-[Mobile terminal screenshot](stock-app/terminal-390.jpg)
+[View mobile redesign preview](stock-app/terminal-390.jpg) · [Open the latest live dashboard](https://stocklab-qf07.onrender.com/)
 
 ## Features
 
-- Search supported US, NSE and BSE equity tickers (for example, `NVDA`, `INFY.NS`, and `TCS.BO`).
-- Explore historical adjusted daily candlesticks, closing prices, moving averages and volume. The chart has a dedicated API and loads independently of model inference and headlines.
-- Inspect Market Pulse: 20-session closing range, five-session return, daily volatility and relative volume.
-- Explore the active V3 candidate next-close estimate, nominal 80% calibrated range, last-close baseline, trailing 252-session return, moving averages and feature contributions. Forecasting requires 253 valid completed bars; invalid or stale input is surfaced rather than filled.
-- Review price-based features and recent headline sentiment as contextual evidence. News does **not** numerically change V3 estimates.
-- Inspect V3 model provenance and historical performance, with legacy direction research retained in the model guide and API.
-- Use the responsive terminal with light/dark themes and controllable background motion.
+- **Equity research:** ticker search, exchange selection and quick picks for US, NSE and BSE stocks (e.g. `AAPL`, `NVDA`, `INFY.NS`, `TCS.BO`).
+- **Interactive charts:** daily adjusted candlesticks or line chart, 1-, 3- and 6-month views, moving averages, volume, crosshair and keyboard-accessible inspection.
+- **Experimental price forecast:** V3 standardized Ridge regression, previous-close reference, estimated move, calibrated nominal 80% prediction range and trailing 252-session performance.
+- **Market Pulse:** closing range position, momentum, daily volatility and relative volume.
+- **Company news:** relevant headlines, publication timestamps and transparent sentiment scoring. Sentiment is contextual; it does not numerically alter V3.
+- **Reliable data handling:** exchange-session calendars, independent chart/news/forecast requests, invalid-price detection and optional server-side Tiingo fallback for eligible US stocks.
+- **Professional interface:** dark/light themes, custom logo, responsive layouts, subtle interaction animations and reduced-motion support. Research methodology and limitations have their own dedicated audit page.
 
-Historical bars come from Yahoo Finance via `yfinance`, with incomplete current-day bars excluded. Ticker and headline coverage depend on the upstream providers; no real-time quote or order execution is offered.
+## Model & validation
 
-## V3 price research (active dashboard)
+The active model is a frozen, standardized **Ridge regression** estimator using 18 price-derived features: returns, moving-average deviations, volatility, RSI, drawdown, relative volume, intraday range and an India-market indicator. Its prediction target is the next-session adjusted close, calculated from the estimated return. At least 253 valid completed observations are needed. The exported coefficients and scaler parameters are stored as numeric JSON; no pickle is loaded in production.
 
-The tested [Kaggle V3 research notebook](stock-app/stocklab-price-v3.ipynb) compares Ridge, Huber and XGBoost return regression. Its selected standardized Ridge model is stored as plain, validated numeric [parameters and audit](stock-app/model/price_v3.json); no pickle is loaded in production.
+### Original V3 experiment
 
-| 2025–26 historical evaluation (11,444 outcomes) | Candidate V3 | Last-close baseline |
+[Research notebook](stock-app/stocklab-price-v3.ipynb) · [Frozen model and audit](stock-app/model/price_v3.json)
+
+| Historical evaluation, 2025–26 (11,444 outcomes) | V3 Ridge | Previous close |
 | --- | ---: | ---: |
 | Return RMSE | 1.75473% | 1.75546% |
 | Price MAPE | 1.20066% | 1.19745% |
 | Nominal 80% interval coverage | 80.37% | 80.42% |
 
-Eighteen development tickers and six held-out tickers. Training before 2023, selection on 2023, refit before 2024, interval calibration on 2024; subsequent 2025–26 evaluation. The block-bootstrap improvement interval contains zero, MAPE is slightly worse, and unseen-ticker RMSE did not improve. The model **does not establish a statistically reliable predictive or trading edge**. Its estimate is displayed for research with the last-close reference, not a recommendation.
+The research used 24 equities, with 18 development and six held-out tickers. Training, model selection, interval calibration and evaluation were chronologically separated. The bootstrap confidence interval crosses zero; unseen-ticker RMSE and MAPE did not improve.
 
-The V3 historical target is next-session adjusted (split/dividend-adjusted) close, not a live intraday price. A missing latest observation can prevent a forecast while a valid earlier historical chart and current news remain available. News needs a historical timestamped archive before its predictive effect can be trained and evaluated. No proprietary Jane Street algorithm was reproduced.
+### Follow-up walk-forward comparison
 
-## Legacy direction research results
+[Methodology](stock-app/MODEL.md) · [Benchmark script](stock-app/benchmark.py) · [Results](stock-app/model/walk.json)
 
-The original notebook's recorded chronological out-of-sample evaluation:
+| Model | MAE (pp) | RMSE (pp) | Direction accuracy |
+| --- | ---: | ---: | ---: |
+| Previous close | 1.7120 | 2.6474 | Abstains |
+| V3 Ridge (active) | 1.7157 | 2.6400 | 48.96% |
+| Ridge | 1.7256 | 2.6543 | 48.54% |
+| Elastic Net | 1.7184 | 2.6507 | 48.54% |
+| XGBoost | 1.8322 | 2.8711 | 47.40% |
 
-| Test set | Model accuracy | Majority baseline |
-| --- | ---: | ---: |
-| Seen equities (2,968 rows) | 50.0% | 51.38% |
-| Unseen equities (1,484 rows) | 49.8% | 51.68% |
+Four expanding training windows produced 962 paired test observations across NVDA and TCS.BO. These two names were withheld from challenger training and calibration; V3's prior ticker exposure may differ. Errors are simple-return percentage points. V3's nominal 80% interval covered 80.35% of this sample. No challenger established a reliable improvement, so V3 remains active. The sample is limited and the fixed ticker universe is subject to survivorship bias.
 
-The separate 2025–26 exploratory quarterly walk-forward audit evaluates **4,930 outcomes across 10 stocks**:
+## Architecture & stack
 
-| Estimate | Brier loss (lower is better) |
-| --- | ---: |
-| Raw frozen classifier | 0.25097 |
-| Fixed historical-rate baseline | 0.25047 |
-| Rolling regional sigmoid | 0.25032 |
+| Component | Implementation |
+| --- | --- |
+| Backend | Python, FastAPI, Jinja2 and JSON APIs |
+| ML & research | scikit-learn, NumPy, pandas, Ridge, XGBoost (legacy and research) |
+| Market data | Yahoo Finance / yfinance, optional Tiingo fallback for eligible US equities |
+| Session timing | pandas-market-calendars and Indian closure overlay |
+| News | Yahoo Finance and Google News India; headline lexicon sentiment |
+| Frontend | Responsive HTML, CSS, JavaScript and SVG charts |
+| Deployment | Render backend; GitHub Pages project overview and readiness-aware launcher |
 
-See the [audit artifact](stock-app/model/audit.json), [model and signal guide](https://stocklab-qf07.onrender.com/model) and [technical documentation](stock-app/README.md) for the distinction between the models and the calibration methodology. The block-bootstrap confidence interval for improvement versus the fixed rate includes zero; the calibrated estimate remains biased upward, and the combined rule has not been historically validated.
-
-**The results do not establish a predictive or trading edge. StockLab is for education and research only, not investment or trading advice.**
+Chart, news and forecast requests are isolated so a provider failure cannot unnecessarily disable the rest of the terminal. Legacy direction-model inference loads only on demand through its original API for reproducibility.
 
 ## Run locally
 
@@ -83,30 +94,34 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Historical market-data and headline requests require internet access.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Market data and headlines require internet access. Yahoo is the default, so an API key is not required. If independently configured and tested, the optional Tiingo fallback uses the server-side `TIINGO_TOKEN` environment variable; never commit credentials.
 
-## Project files
-
-- [Application and technical documentation](stock-app/README.md)
-- [V3 price research notebook](stock-app/stocklab-price-v3.ipynb)
-- [Legacy direction research notebook](stock-app/pooled-equity-research.ipynb)
-- [Model artifacts and audit](stock-app/model/)
-- [Backend and frontend](stock-app/app/)
-- [Tests](stock-app/tests/)
-
-Run tests from `stock-app/`:
+### Tests
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-## Deployment
+The redesigned terminal was verified with 105 automated tests and responsive browser checks at 320–1440px. For reproduction, refer to the current suite in [stock-app/tests](stock-app/tests/).
 
-StockLab requires a Python backend; GitHub Pages cannot execute FastAPI. The repository includes a [Render blueprint](render.yaml) configured to run from `stock-app/`. For manual setup, use that directory as the service root and `/health` as the health check. See the [app documentation](stock-app/README.md) for details.
+## Project files
 
-The existing web service is available at [StockLab on Render](https://stocklab-qf07.onrender.com/). The health endpoint is [`/health`](https://stocklab-qf07.onrender.com/health). GitHub Pages hosts the static project overview and [cold-start-aware launcher](https://breakingmach.github.io/StockLab/launch.html). A direct Render URL can still produce a transient loading page or gateway error on the free plan.
+- [Technical documentation and API reference](stock-app/README.md)
+- [Validation methodology and operations](stock-app/MODEL.md)
+- [V3 research notebook](stock-app/stocklab-price-v3.ipynb)
+- [Legacy direction-model notebook](stock-app/pooled-equity-research.ipynb)
+- [Model artifacts](stock-app/model/)
+- [Backend, templates and static assets](stock-app/app/)
+- [Render blueprint](render.yaml)
 
-## History
+## Deployment & limitations
 
-The original project is preserved in the [legacy-svdf branch](https://github.com/BreakingMach/StockLab/tree/legacy-svdf). The repository and its commit history remain intact.
+The live FastAPI service runs on [Render](https://stocklab-qf07.onrender.com/); check [health](https://stocklab-qf07.onrender.com/health). GitHub Pages serves a static project overview and [cold-start-aware launcher](https://breakingmach.github.io/StockLab/launch.html), not the backend. Render's free service may take about a minute to wake; the launcher waits up to two minutes and offers a manual retry.
+
+- Provider coverage varies. If a completed session's price is unavailable or invalid, the forecast is withheld rather than fabricated, while the valid historical chart and news can still load.
+- Calendar exceptions and corporate-action adjustments may require independent verification. No real-time quote or order execution is offered.
+- Historical point-in-time news is not yet available for a defensible price-plus-sentiment backtest. FinBERT benchmarking and credentialed Tiingo verification remain future work.
+- The model is not a recreation of proprietary trading algorithms, and no profitability claim is made.
+
+The original project is preserved on the [legacy-svdf branch](https://github.com/BreakingMach/StockLab/tree/legacy-svdf).
