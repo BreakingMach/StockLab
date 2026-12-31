@@ -58,17 +58,8 @@
   reduced.addEventListener("change", () => { if (reduced.matches) { paused = true; setMotion(); } });
   setMotion();
   function labelTables() {
-    const spec = document.querySelector(".chart-meta-header > .chart-spec-strip");
-    if (spec) {
-      const details = document.createElement("details");
-      const summary = document.createElement("summary");
-      summary.textContent = "Price source and adjustments";
-      details.append(summary);
-      spec.before(details);
-      details.append(spec);
-      const note = details.nextElementSibling;
-      if (note?.matches(".historical-only-banner")) details.append(note);
-    }
+    document.querySelector(".chart-meta-header > .chart-spec-strip")?.remove();
+    document.querySelector(".chart-meta-header .historical-only-banner")?.remove();
     for (const table of document.querySelectorAll("table")) {
       const cols = Array.from(table.querySelectorAll("thead th"), h => h.textContent.trim());
       table.querySelectorAll("tbody tr").forEach(row => Array.from(row.cells).forEach((cell,i) => {
@@ -645,30 +636,30 @@
       pricePanel.innerHTML = '<div class="price-lead"><small>V3 · ' + symbol +
         '</small><strong>Forecast unavailable</strong><p>' +
         escapeHtml(payload.forecast_error?.message || "The latest data cannot be scored.") +
-        '</p><a href="/model">View model &amp; audit ↗</a></div>';
+        '</p></div>';
     } else {
       const money = value => escapeHtml(p.currency + " " + formatPrice(value));
       const pct = value => escapeHtml(formatSigned(value) + "%");
       const range = values => money(values[0]) + " – " + money(values[1]);
       const tile = (label, value, note = "") => '<div><small>' + label + '</small><b>' + value +
         '</b><span>' + note + '</span></div>';
-      const top = (p.contributions_bps || []).slice(0, 5).map(x =>
-        '<li>' + escapeHtml(x.feature) + ': ' + escapeHtml(formatSigned(x.bps)) + ' bps</li>').join("");
+
+
       pricePanel.innerHTML =
         '<div class="price-lead"><small>V3 · ' + symbol + ' · After ' + escapeHtml(p.latest_data_date) +
-        '</small><span>Experimental next adjusted close</span><strong aria-label="Experimental next closing price">' +
+        '</small><span>Estimated next adjusted close</span><strong aria-label="Estimated next closing price">' +
         money(p.candidate_next_close) + '</strong><p>Model move ' + pct(p.candidate_return_pct) +
-        ' · No statistically reliable advantage over last-close baseline.</p>' +
+        '</p>' +
         '<p>Forecast session &middot; ' + escapeHtml(p.forecast_session || 'Date unavailable') + '</p>' +
-        '<a href="/model">Model validation &amp; limitations ↗</a></div>' +
+        '</div>' +
         '<div class="price-tiles">' +
         tile("01 / Last-close reference", money(p.reference_next_close), "Simple no-change baseline") +
-        tile("02 / Nominal 80% model range", range(p.candidate_range), "80.37% historical test coverage; not a guarantee") +
+        tile("02 / Nominal 80% model range", range(p.candidate_range)) +
         tile("03 / 252-session return", pct(p.year_return_pct), "MA 20 " + money(p.moving_averages["20"]) + " · MA 200 " + money(p.moving_averages["200"])) +
         tile("52-week close position", p.position_52w == null ? "Unavailable" : (100*p.position_52w).toFixed(1)+"%", "Within the trailing 252 closes") +
-        '</div><details class="price-details"><summary>Model inputs and estimate breakdown</summary><p>Ridge regression on 18 standardized features. Top contributions to predicted return (basis points); intercept ' +
-        escapeHtml(formatSigned(p.intercept_bps)) + ' bps.</p><ul>' + top +
-        '</ul><p>Baseline nominal 80% range: ' + range(p.reference_range) + '. Research only, not trading advice.</p></details>';
+        '</div>';
+
+
     }
     pricePanel.classList.remove("is-hidden");
     if (news) try { renderNewsPanel(news); }
@@ -744,14 +735,14 @@
         '<div class="meter-neu" style="width:' + neuW + '%"></div>' +
         '<div class="meter-neg" style="width:' + negW + '%"></div></div>' +
         '<p class="tentative-relevance-note"><strong>Tentative Directional Relevance:</strong> ' + escapeHtml(nw.tentative_relevance_note) + " V3 news context is not a numerical forecasting input." + "</p>" +
-        '<p class="sentiment-method-note"><strong>Method:</strong> ' + escapeHtml(nw.method_description) + "</p>" +
+
         '<p class="sentiment-method-note"><strong>Attribution:</strong> ' + escapeHtml(nw.citation_text || "") +
         ' </p></div>' +
         '<ul class="news-list">' + listHtml + "</ul>";
     } else {
       bodyHtml =
-        '<p class="tentative-relevance-note">' + escapeHtml(nw.tentative_relevance_note) + " V3 news context is not a numerical forecasting input." + "</p>" +
-        '<p class="sentiment-method-note"><strong>Method:</strong> ' + escapeHtml(nw.method_description) + "</p>";
+        "";
+
     }
 
     newsPanel.innerHTML =
@@ -819,6 +810,7 @@
     const preview = automatic && !chartContent.classList.contains("is-hidden") && chartContent.querySelector("svg");
     if (preview) loadingBanner.classList.remove("is-hidden");
     else setBusy(true);
+    document.getElementById("research-link").href = "/model?symbol="+encodeURIComponent(cleaned);
     const forecastRequest = fetch("/api/price-forecast?symbol=" + encodeURIComponent(cleaned)+"&include_news=false", {
       signal: current.signal, headers: {Accept:"application/json"}
     }).catch(()=>null);
@@ -914,3 +906,28 @@
   }
 })();
 
+
+(async function loadAudit() {
+  const section = document.getElementById("breakdown");
+  const symbol = new URLSearchParams(location.search).get("symbol");
+  if (!section || !symbol) return;
+  section.hidden = false;
+  const note = document.getElementById("explanation");
+  note.textContent = "Loading the latest estimate for " + symbol;
+  try {
+    const response = await fetch("/api/price-forecast?include_news=false&symbol="+encodeURIComponent(symbol));
+    const {forecast:p} = await response.json();
+    if (!p) throw Error();
+    note.textContent = p.symbol + " as of " + p.latest_data_date +
+      ". Largest contributions in basis points of estimated return. Intercept " +
+      p.intercept_bps.toFixed(2) + " bps. Baseline 80% range " +
+      p.reference_range.map(x=>x.toFixed(2)).join(" to ") + " " + p.currency + ".";
+    for (const item of p.contributions_bps.slice(0,5)) {
+      const li = document.createElement("li");
+      li.textContent = item.feature + " " + item.bps.toFixed(2) + " bps";
+      document.getElementById("impacts").append(li);
+    }
+  } catch {
+    note.textContent = "No current estimate for " + symbol;
+  }
+})();

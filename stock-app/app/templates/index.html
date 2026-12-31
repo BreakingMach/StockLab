@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="/static/stocklab.svg"><title>StockLab · Equity research</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4.1.0" />
-  <link rel="stylesheet" href="/static/studio.css?v=4.1.0" />
+  <link rel="stylesheet" href="/static/styles.css?v=4.2.0" />
+  <link rel="stylesheet" href="/static/studio.css?v=4.2.0" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -82,17 +82,17 @@
   </header>
 
   <main id="main-content" class="container terminal-main">
-    <section aria-labelledby="disclaimer-heading" class="caution-strip">
-      <div class="caution-strip-head">
-        <span class="caution-icon" aria-hidden="true">!</span>
-        <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
-      </div>
-      <details><summary>Model limitations</summary><p class="caution-strip-text">
-        <strong>Active V3 price model:</strong> Experimental estimates and nominal 80% ranges, not trading advice. No statistically reliable edge; sentiment is context only. <strong>Legacy direction model:</strong> {{ disclaimer_score_label }}
-        <strong>Unproven Generalization:</strong> {{ generalization_warning }}
-        <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
-      </p></details>
-    </section>
+
+
+
+
+
+
+
+
+
+
+
 
     <div
       id="status-banner"
@@ -122,14 +122,14 @@
     </div>
 
     <div id="overview" role="status">Checking adjusted closes...</div>
-    <section id="price-forecast" aria-label="StockLab V3 experimental price forecast" aria-live="polite" class="panel price-forecast{% if not price_result %} is-hidden{% endif %}">
+    <section id="price-forecast" aria-label="Next close estimate" aria-live="polite" class="panel price-forecast{% if not price_result %} is-hidden{% endif %}">
       {% if price_result and price_result.forecast %}
         {% set p = price_result.forecast %}
         <div class="price-lead"><small>V3 · {{ p.symbol }} · After {{ p.latest_data_date }}</small>
-          <span>Experimental next adjusted close ({{ p.currency }})</span>
+          <span>Estimated next adjusted close ({{ p.currency }})</span>
           <strong>{{ "%.2f"|format(p.candidate_next_close) }}</strong>
-          <p>No statistically reliable predictive edge. Baseline: {{ "%.2f"|format(p.reference_next_close) }}.</p>
-          <a href="/model">Model validation and limitations ↗</a>
+          <p>Baseline: {{ "%.2f"|format(p.reference_next_close) }}.</p>
+
         </div><div class="price-tiles"><div><small>Nominal 80% model range</small><b>{{ "%.2f"|format(p.candidate_range[0]) }} – {{ "%.2f"|format(p.candidate_range[1]) }}</b></div>
           <div><small>Prior 252 sessions</small><b>{{ "%+.2f"|format(p.year_return_pct) }}%</b></div></div>
       {% elif price_result and price_result.forecast_error %}
@@ -141,7 +141,7 @@
         <small id="sig-date">After {{ result.latest_data_date if result else "" }}</small>
         <div class="headline"><span id="sig-symbol">{{ result.symbol if result else "" }}</span><strong id="sig-label">{{ result.signal.label if result else "" }}</strong></div>
         <span>Legacy direction research signal · No proven trading edge</span>
-        <div class="actions"><a href="#chart-panel">View chart ↓</a><a href="/model">How it works ↗</a></div>
+
       </div>
       <div class="tiles">
         <div><small>01 / Signal score</small><b id="sig-score">{{ "%+d"|format(result.signal.score) if result else "" }} / 100</b><span>Rule scale · −100 to +100</span></div>
@@ -162,7 +162,7 @@
         {% with result = result or chart_preview %}
         <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
           <h2 id="browse-heading">Explore an equity</h2>
-          <p>Enter a ticker above or choose a company to view price history, news and the experimental next-close estimate.</p>
+          <p>No ticker loaded yet. Choose a company to see its chart, news and next-close estimate.</p>
           {% set companies = {"AAPL":"Apple","MSFT":"Microsoft","JPM":"JPMorgan Chase","INFY.NS":"Infosys","RELIANCE.NS":"Reliance Industries","HINDCOPPER.NS":"Hindustan Copper"} %}
           <div class="directory">
             {% for ex in example_symbols %}
@@ -186,10 +186,10 @@
             </button>
             {% endfor %}
           </div>
-          <details class="data-note">
-            <summary>About chart data</summary>
-            <p>No ticker loaded yet. No placeholder or synthetic market data is shown here. Charts use completed daily bars from Yahoo Finance (yfinance) with <code>auto_adjust=True</code>.</p>
-          </details>
+
+
+
+
         </div>
         <div id="chart-content" class="{% if not result %}is-hidden{% endif %}">
           {% if result and result.chart %}
@@ -528,9 +528,9 @@
               <p class="tentative-relevance-note">
                 <strong>Tentative Directional Relevance:</strong> {{ nw.tentative_relevance_note }} V3 news context is not a numerical forecasting input.
               </p>
-              <p class="sentiment-method-note">
-                <strong>Method:</strong> {{ nw.method_description }}
-              </p>
+
+
+
               <p class="sentiment-method-note">
                 <strong>Attribution:</strong> {{ nw.citation_text }}
                 
@@ -574,13 +574,13 @@
             </ul>
           {% else %}
             <p class="tentative-relevance-note">{{ nw.tentative_relevance_note }} V3 news context is not a numerical forecasting input.</p>
-            <p class="sentiment-method-note"><strong>Method:</strong> {{ nw.method_description }}</p>
+
           {% endif %}
         {% endif %}
       </section>
       </div>
 
-      <aside class="dock-column" aria-label="Experimental forecast details and benchmark evidence">
+      <aside class="dock-column" aria-label="Market indicators">
         <section id="forecast" class="panel{% if not result %} is-hidden{% endif %}" aria-live="polite">
           <h2>Legacy direction <span id="forecast-symbol">{{ result.symbol if result else "" }}</span></h2>
           <p>XGBoost · Rolling regional calibration</p>
@@ -590,75 +590,75 @@
           </div>
           <p id="bias-note">{{ result.calibrated.bias_note if result else "" }}</p>
           <p>No reliable directional edge. The probability uses prices alone. The combined signal also uses news.</p>
-          <a href="/model">See methodology and performance ↗</a>
+
         </section>
-        <section
-          id="result-section"
-          aria-labelledby="score-panel-heading"
-          aria-live="polite"
-          class="panel score-panel {% if not result %}is-hidden{% endif %}"
-        >
-          {% if result %}
-            <details><summary>Original uncalibrated model and features</summary><div class="score-panel-top">
-              <h2 id="score-panel-heading">Experimental Next-Session Score</h2>
-              <span class="badge badge-caution">Uncalibrated · Not Trading Advice</span>
-            </div>
-            <p class="score-target">XGBoost · Uncalibrated model probabilities<br>Next-session adjusted close return &gt; 0</p>
+<div id="result-section" hidden></div>
 
-            <div class="score-grid">
-              <div class="score-metric score-up">
-                <span class="score-label">Higher close</span>
-                <strong class="score-value tabular">{{ result.up_percent }}</strong>
-              </div>
-              <div class="score-metric score-down">
-                <span class="score-label">Unchanged or lower</span>
-                <strong class="score-value tabular">{{ result.down_or_flat_percent }}</strong>
-              </div>
-            </div>
 
-            <div
-              class="split-bar"
-              role="img"
-              aria-label="Uncalibrated up score {{ result.up_percent }} versus unchanged or lower score {{ result.down_or_flat_percent }}"
-            >
-              <div class="split-bar-up" style="width: {{ result.up_percent }}"></div>
-            </div>
 
-            <p class="session-caveat">{{ result.next_session_note }}</p>
-            <p class="result-subnote">{{ result.symbol_cohort_note }}</p>
-            <p class="disclaimer-inline">
-              <strong>Not trading advice:</strong> {{ result.score_disclaimer }}
-            </p>
 
-            <div class="features-block">
-              <h3>Exact 6 Model Features (Latest Completed Bar)</h3>
-              <div class="table-scroll">
-                <table class="features-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">#</th>
-                      <th scope="col">Feature</th>
-                      <th scope="col" class="num-col">Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {% for feat in result.features %}
-                      <tr>
-                        <td class="mono tabular">{{ loop.index }}</td>
-                        <td>
-                          <span class="feat-name mono">{{ feat.name }}</span>
-                          <span class="feat-label">{{ feat.label }} · <code>{{ feat.formula }}</code></span>
-                        </td>
-                        <td class="mono tabular num-col">{{ feat.formatted }}</td>
-                      </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            </details>
-          {% endif %}
-        </section>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
         <section id="pulse" class="panel is-hidden" aria-live="polite">
           <h2>Market pulse <span id="pulse-symbol"></span></h2>
@@ -677,16 +677,16 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner"><a href="/model">Model &amp; audit</a>
-      <p>
-        StockLab · Experimental models · Historical bars only · Not investment or trading advice.
-      </p>
+    <div class="container footer-inner"><a id="research-link" href="/model">Research &amp; model audit</a>
+
+
+
     </div>
   </footer>
 
   {% if result and result.chart %}
     <script id="initial-chart-payload" type="application/json">{{ result | tojson }}</script>
   {% endif %}
-  <script src="/static/app.js?v=4.1.0" defer></script>
+  <script src="/static/app.js?v=4.2.0" defer></script>
 </body>
 </html>

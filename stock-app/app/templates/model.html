@@ -1,8 +1,24 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/static/stocklab.svg"><title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css?v=4.1.0"><link rel="stylesheet" href="/static/studio.css?v=4.1.0"><script src="/static/app.js?v=4.1.0" defer></script></head>
+<link rel="icon" href="/static/stocklab.svg"><title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css?v=4.2.0"><link rel="stylesheet" href="/static/studio.css?v=4.2.0"><script src="/static/app.js?v=4.2.0" defer></script></head>
 <body><div class="ambient" aria-hidden="true"></div><div class="ribbon">✦ STOCKLAB / RESEARCH NOTES</div><main class="method"><nav class="model-nav"><span class="wordmark"><img src="/static/stocklab.svg" width="38" height="38" alt="">StockLab</span><button id="motion" type="button">Pause</button><button id="theme-toggle" type="button"><span id="theme-toggle-label">Light</span></button></nav>
-<h1>Model &amp; Audit</h1>
+<h1>Research &amp; model audit</h1>
+    <section aria-labelledby="disclaimer-heading" class="panel">
+      <div class="caution-strip-head">
+        <span class="caution-icon" aria-hidden="true">!</span>
+        <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
+      </div>
+      <details open><summary>Model limitations</summary><p class="caution-strip-text">
+        <strong>Active V3 price model:</strong> Experimental estimates and nominal 80% ranges, not trading advice. No statistically reliable edge; sentiment is context only. <strong>Legacy direction model:</strong> {{ disclaimer_score_label }}
+        <strong>Unproven Generalization:</strong> {{ generalization_warning }}
+        <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
+      </p></details>
+    </section>
+<section class="panel"><h2>Market data and news</h2>
+<p>Charts show historical daily bars from Yahoo Finance or the configured US fallback. Adjusted prices account for corporate actions and can differ from quoted closes. The latest valid historical close can predate the latest completed session.</p>
+<p>StockLab filters company headlines for relevance, age and duplicate titles. A financial word list scores headline tone. Publisher coverage and ambiguous company names can skew this indicator. News does not change the V3 estimate.</p>
+</section>
+<section class="panel" id="breakdown" hidden><h2>Forecast breakdown</h2><p id="explanation"></p><ul id="impacts"></ul></section>
 <section class="panel"><h2>Walk-forward comparison</h2>
 <p>NVDA and TCS.BO &middot; {{walk.n}} next-session returns, {{walk.first}} to {{walk.last}} (signal dates). Four expanding folds, six months of trailing calibration. Both symbols excluded from challenger fitting. Frozen V3 may have seen these names in prior years.</p>
 <table class="walk"><tr><th>Model</th><th>MAE</th><th>RMSE</th><th>Direction</th><th>80% coverage</th><th>Mean width</th></tr>

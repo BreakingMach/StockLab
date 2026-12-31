@@ -145,15 +145,18 @@ def test_index_renders_disclaimers_accessibility_and_static_assets() -> None:
     assert 'lang="en"' in html
     assert 'for="symbol-input"' in html
     assert 'aria-describedby="symbol-hint"' in html
-    assert "Uncalibrated" in html
-    assert "Experimental" in html
-    assert "Not Trading Advice" in html
-    assert "50.0% vs 51.38%" in html
-    assert "51.35%" in html
-    assert "49.8% vs 51.68%" in html
-    assert "XAGUSD" in html
-    assert 'href="/static/styles.css?v=4.1.0"' in html
-    assert 'src="/static/app.js?v=4.1.0"' in html
+    assert "Experimental Research Only" not in html
+    assert 'id="research-link"' in html
+    audit = client.get("/model").text
+    assert "Uncalibrated" in audit
+    assert "Experimental" in audit
+    assert "Not Trading Advice" in audit
+    assert "50.0% vs 51.38%" in audit
+    assert "51.35%" in audit
+    assert "49.8% vs 51.68%" in audit
+    assert "XAGUSD" in audit
+    assert 'href="/static/styles.css?v=4.2.0"' in html
+    assert 'src="/static/app.js?v=4.2.0"' in html
     assert "http://testserver/static/" not in html
 
     css = client.get("/static/styles.css")
@@ -207,7 +210,7 @@ def test_ssr_post_form_and_query_string_and_xss_escaping() -> None:
     assert "MSFT" in res_post.text
     assert "Forecast unavailable" in res_post.text  # This fixture has fewer than 253 bars.
     assert "V3 · MSFT" in res_post.text
-    assert "Not Trading Advice" in res_post.text
+    assert "Not Trading Advice" not in res_post.text
     assert "Symbol News &amp; Headline Sentiment" in res_post.text
     assert "Tentative Directional Relevance" in res_post.text
     assert "<svg" in res_post.text

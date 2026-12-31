@@ -224,7 +224,7 @@ def test_terminal_ui_empty_state_candlestick_svg_and_keyboard_elements() -> None
     empty_resp = client.get("/")
     assert empty_resp.status_code == 200
     assert "No ticker loaded yet" in empty_resp.text
-    assert "No placeholder or synthetic market data is shown here" in empty_resp.text
+    assert "Choose a company" in empty_resp.text
     assert 'class="body-up"' not in empty_resp.text
 
     loaded = client.get("/?symbol=AAPL")
