@@ -27,7 +27,7 @@ from app.config import (
 from app.errors import AppError
 from app.market_data import HistoryFetcher, YFinanceHistoryFetcher
 from app.price_forecast import PriceForecastModel, PRICE_FEATURES, PRICE_MODEL_PATH, HISTORY_PERIOD, PRICE_MODEL_NOTICE
-from app.model import DirectionModel
+from app.model import DirectionModel, LazyDirection
 from app.news import NewsFetcher, NewsService
 from app.service import PredictionResult, PredictionService
 from app.xagusd import inspect_xagusd_status
@@ -87,10 +87,12 @@ def create_app(
 ) -> FastAPI:
     """Create and configure the FastAPI research application."""
     resolved_settings = settings or get_settings()
-    loaded_model = model or DirectionModel.load_from_path(resolved_settings.model_path)
+    loaded_model = model or LazyDirection(resolved_settings.model_path)
     price_model = PriceForecastModel()
     from functools import lru_cache
     from time import monotonic
+    from threading import Lock
+    cache_locks = [Lock() for _ in range(32)]
     from .market_data import validate_equity_symbol
     from .features import prepare_chart_history
     from .config import TRAIN_SYMBOLS
@@ -102,7 +104,8 @@ def create_app(
             return super().fetch_daily_history(symbol, period=period)
 
         def fetch_daily_history(self, symbol, *, period):
-            return self.snapshot(symbol, period, int(monotonic() // 60)).copy()
+            with cache_locks[hash((symbol,period)) % len(cache_locks)]:
+                return self.snapshot(symbol, period, int(monotonic() // 60)).copy()
 
     resolved_fetcher = fetcher or CachedHistory()
     service = PredictionService(
@@ -182,6 +185,8 @@ def create_app(
         from .research import audit_report
         context = _base_template_context(request)
         context["audit"] = audit_report()
+        import json
+        context["walk"] = json.loads(PRICE_MODEL_PATH.with_name("walk.json").read_text())
         return templates.TemplateResponse(request=request, name="model.html", context=context)
 
     @app.get("/api/calibration")
@@ -207,14 +212,14 @@ def create_app(
         """Daily adjusted prices independent of model inference and headlines."""
         try:
             ticker = validate_equity_symbol(symbol)
-            prices = resolved_fetcher.fetch_daily_history(ticker, period=service.history_period)
+            prices = resolved_fetcher.fetch_daily_history(ticker, period=HISTORY_PERIOD)
             bars, data_note = prepare_chart_history(prices, symbol=ticker,
                                                 max_staleness_days=service.max_staleness_days)
             chart = build_terminal_chart_payload(
                 symbol=ticker, latest_date=bars.latest_date, recent_series=bars.recent_series,
                 ohlc_bars=bars.ohlc_bars, ohlc_available=bars.ohlc_available,
                 skipped_ohlc_bars=bars.skipped_ohlc_bars, has_volume=bars.has_volume)
-            return {"symbol":ticker, "chart":chart, "latest_data_date":bars.latest_date,
+            return {"symbol":ticker, "source":prices.attrs.get("source"), "company":prices.attrs.get("company",ticker), "expected_session":prices.attrs.get("latest"), "chart":chart, "latest_data_date":bars.latest_date,
                     "completed_bars_used":bars.completed_bars_count,
                     "excluded_today_bars":bars.excluded_today_bars_count,
                     "is_training_symbol":ticker in TRAIN_SYMBOLS,
@@ -225,14 +230,25 @@ def create_app(
             return JSONResponse(status_code=exc.status_code,
                                 content={"error":{"code":exc.code,"message":exc.message}})
 
+    from concurrent.futures import ThreadPoolExecutor
+    news_pool = ThreadPoolExecutor(max_workers=4)
+
+    @app.get("/api/news")
+    def headlines(symbol: str):
+        try:
+            return service.news_service.get_symbol_news(validate_equity_symbol(symbol)).to_api_dict()
+        except Exception:
+            return None
+
     @app.get("/api/price-forecast")
-    def api_price_forecast(symbol: str = Query(min_length=1, max_length=64)):
+    def api_price_forecast(symbol: str = Query(min_length=1, max_length=64), include_news: bool = True):
         """V3 is the primary UI forecast; the legacy direction API stays compatible."""
         try:
             ticker = validate_equity_symbol(symbol)
         except AppError as exc:
             return JSONResponse(status_code=exc.status_code,
                                 content={"error": {"code": exc.code, "message": exc.message}})
+        future = news_pool.submit(headlines, ticker) if include_news else None
         payload = {"symbol": ticker, "forecast_status": "unavailable", "forecast": None, "forecast_error": None, "news": None}
         try:
             history = resolved_fetcher.fetch_daily_history(ticker, period=HISTORY_PERIOD)
@@ -242,8 +258,10 @@ def create_app(
         except AppError as exc:
             payload["forecast_error"] = {"code": exc.code, "message": exc.message}
         try:
-            payload["news"] = service.news_service.get_symbol_news(ticker).to_api_dict()
+            payload["news"] = future.result(timeout=7) if future else None
         except Exception:
+            if future:
+                future.cancel()
             # A news outage must never turn into a fabricated score or hide the price forecast.
             payload["news"] = None
         return payload

@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>StockLab · Equity research</title>
-  <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/studio.css?v=3.0.0" />
+  <link rel="icon" href="data:,"><title>StockLab · Equity research</title>
+  <link rel="stylesheet" href="/static/styles.css?v=4.0.0" />
+  <link rel="stylesheet" href="/static/studio.css?v=4.0.0" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -141,6 +141,7 @@
       </span>
     </div>
 
+    <div id="overview" role="status">Checking adjusted closes...</div>
     <section id="price-forecast" aria-label="StockLab V3 experimental price forecast" aria-live="polite" class="panel price-forecast{% if not price_result %} is-hidden{% endif %}">
       {% if price_result and price_result.forecast %}
         {% set p = price_result.forecast %}
@@ -266,7 +267,7 @@
               <div class="toolbar-group" role="group" aria-label="Session window">
                 <button type="button" class="tool-btn" data-range="22" aria-pressed="false">1M (22D)</button>
                 <button type="button" class="tool-btn is-active" data-range="63" aria-pressed="true">3M (63D)</button>
-                <button type="button" class="tool-btn" data-range="all" aria-pressed="false">6M (All)</button>
+                <button type="button" class="tool-btn" data-range="all" aria-pressed="false">6M</button>
               </div>
               <div class="toolbar-group" role="group" aria-label="Chart indicators">
                 <button type="button" class="tool-btn is-active" id="toggle-ma5" aria-pressed="true">MA 5</button>
@@ -318,7 +319,7 @@
                   role="img"
                   aria-label="{{ result.symbol }} daily candlesticks through {{ result.chart.latest_completed_bar }}"
                 >
-                  <title>{{ result.symbol }} historical daily adjusted candlesticks</title>
+                  <link rel="icon" href="data:,"><title>{{ result.symbol }} historical daily adjusted candlesticks</title>
                   <desc>Completed daily bars from {{ result.chart.start_date }} to {{ result.chart.end_date }}</desc>
 
                   {% for tick in s.grid_ticks %}
@@ -421,7 +422,7 @@
                   role="img"
                   aria-label="Adjusted close trend for {{ result.symbol }}"
                 >
-                  <title>{{ result.symbol }} completed daily adjusted close</title>
+                  <link rel="icon" href="data:,"><title>{{ result.symbol }} completed daily adjusted close</title>
                   <polygon class="spark-area" points="{{ sp.area_points }}" />
                   <polyline class="spark-line" points="{{ sp.line_points }}" />
                   <circle class="spark-dot" cx="{{ sp.last_x }}" cy="{{ sp.last_y }}" r="4.5" />
@@ -706,6 +707,6 @@
   {% if result and result.chart %}
     <script id="initial-chart-payload" type="application/json">{{ result | tojson }}</script>
   {% endif %}
-  <script src="/static/app.js?v=3.0.0" defer></script>
+  <script src="/static/app.js?v=4.0.0" defer></script>
 </body>
 </html>

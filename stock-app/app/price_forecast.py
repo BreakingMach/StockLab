@@ -85,6 +85,9 @@ class PriceForecastModel:
         completed, cutoff, excluded = filter_completed_bars(prices, as_of=as_of)
         if len(completed) < 253:
             raise InsufficientDataError(f"{symbol} needs at least 253 completed daily bars for V3; found {len(completed)}.")
+        if "latest" in prices.attrs:
+            from .sessions import validate_window
+            validate_window(completed)
         f = build_price_features(completed, market)
         row = f.iloc[-1]
         values = row[list(PRICE_FEATURES)].to_numpy(dtype=float)
@@ -112,6 +115,8 @@ class PriceForecastModel:
         return {
             "symbol": symbol, "model": "StockLab V3 Ridge", "market": market,
             "currency": "INR" if market == "India" else "USD",
+            "forecast_session": prices.attrs.get("following"),
+            "position_52w": float((close-completed.Close.tail(252).min()) / max(1e-10, completed.Close.tail(252).max()-completed.Close.tail(252).min())),
             "latest_data_date": str(latest), "completed_bars_used": len(completed),
             "excluded_today_bars": excluded, "latest_adjusted_close": close,
             "candidate_next_close": candidate, "candidate_return_pct": 100 * change,

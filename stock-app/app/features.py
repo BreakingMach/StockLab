@@ -105,6 +105,8 @@ def filter_completed_bars(
     """Exclude any bar on or after today's midnight in the symbol's timezone."""
     normalized = normalize_price_frame(prices)
     cutoff = _resolve_cutoff(normalized.index, as_of)
+    if "latest" in prices.attrs and as_of is None:
+        cutoff = pd.Timestamp(prices.attrs["latest"], tz=normalized.index.tz) + pd.DateOffset(days=1)
     completed = normalized[normalized.index < cutoff]
     excluded_count = len(normalized) - len(completed)
     return completed, cutoff, excluded_count
@@ -335,8 +337,7 @@ def prepare_chart_history(prices: pd.DataFrame, *, symbol: str,
         raise InsufficientDataError(f"No usable completed historical price window for {symbol}.")
     latest = valid.index[-1].date()
     age = (cutoff.date() - latest).days
-    if age > max_staleness_days:
-        raise StaleDataError(f"Latest valid historical price for {symbol} is {latest} ({age} days old).")
+    delayed = age > max_staleness_days
     features = compute_pooled_features(close)
     ohlc, available, skipped, volume = _extract_completed_ohlc_bars(
         completed, close, features["return_1"], close.rolling(5).mean(), close.rolling(20).mean())
@@ -347,6 +348,8 @@ def prepare_chart_history(prices: pd.DataFrame, *, symbol: str,
     note = (f"{invalid} provider row(s) with missing/invalid adjusted closes were excluded from the historical chart. "
             f"Last valid close: {latest.isoformat()}; provider rows extend to {completed.index[-1].date().isoformat()}. "
             "No missing values were filled.") if invalid else None
+    if delayed:
+        note = f"Delayed historical chart. Latest valid bar is {latest}. " + (note or "")
     series = tuple(PricePoint(idx.date().isoformat(), float(val)) for idx, val in valid.tail(MAX_CHART_BARS).items())
     latest_features = features.loc[[valid.index[-1]]]
     feature_values = {col: float(x) for col, x in latest_features.iloc[0].items() if np.isfinite(x)}

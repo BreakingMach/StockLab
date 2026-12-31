@@ -115,7 +115,49 @@ def validate_equity_symbol(raw_symbol: str) -> str:
 class YFinanceHistoryFetcher:
     """Fetches daily auto-adjusted price history from Yahoo Finance via yfinance."""
 
-    def fetch_daily_history(
+    def fetch_daily_history(self, symbol, *, period=DEFAULT_HISTORY_PERIOD):
+        import os
+        key = os.getenv("TIINGO_TOKEN") if "." not in symbol else None
+        try:
+            frame = self._yahoo(symbol, period=period)
+        except (DataProviderError, SymbolNotFoundError):
+            if not key:
+                raise
+            return self._tiingo(symbol, key)
+        if key and (frame.empty or frame.Close.tail(1).isna().any()
+                    or str(frame.index[-1].date()) < frame.attrs["latest"]):
+            try:
+                return self._tiingo(symbol, key)
+            except DataProviderError:
+                pass
+        frame.attrs["source"] = "Yahoo Finance"
+        return frame
+
+    @staticmethod
+    def _tiingo(symbol, key):
+        import requests
+        from .sessions import tag
+        try:
+            url = "https://api.tiingo.com/tiingo/daily/" + validate_equity_symbol(symbol)
+            headers = {"Authorization":"Token "+key}
+            def get(path, params=None):
+                response = requests.get(path, headers=headers, params=params, timeout=(2,5), allow_redirects=False)
+                response.raise_for_status()
+                return response.json()
+            info = get(url)
+            if info["ticker"] != symbol or info["exchangeCode"] not in ("NYSE","NASDAQ","AMEX") or info.get("currencyCode") != "USD":
+                raise ValueError()
+            start = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=740)
+            rows = pd.DataFrame(get(url+"/prices", {"startDate":str(start.date())}))
+            rows.index = pd.to_datetime(rows.date.str[:10]).dt.tz_localize("America/New_York")
+            frame = rows[["adjOpen","adjHigh","adjLow","adjClose","volume","splitFactor"]].copy()
+            frame.columns = ["Open","High","Low","Close","Volume","Stock Splits"]
+            frame.attrs["source"] = "Tiingo"
+            return tag(frame.sort_index(), symbol, dict(currency="USD",exchangeTimezoneName="America/New_York",longName=info["name"]))
+        except Exception:
+            raise DataProviderError("Alternative adjusted history unavailable.") from None
+
+    def _yahoo(
         self, symbol: str, *, period: str = DEFAULT_HISTORY_PERIOD
     ) -> pd.DataFrame:
         """Fetch daily history with auto_adjust=True via yfinance.Ticker(symbol).history."""
@@ -129,7 +171,14 @@ class YFinanceHistoryFetcher:
 
         try:
             ticker = yf.Ticker(symbol)
-            prices = ticker.history(period=period, auto_adjust=True)
+            for attempt in range(2):
+                try:
+                    prices = ticker.history(period=period, auto_adjust=True, timeout=6)
+                    if prices is not None and not prices.empty:
+                        break
+                except Exception:
+                    if attempt:
+                        raise
         except Exception as exc:
             raise DataProviderError(
                 f"Failed to fetch daily history for {symbol} from Yahoo Finance.",
@@ -153,4 +202,5 @@ class YFinanceHistoryFetcher:
                 "exchange suffix (such as .NS)."
             )
 
-        return prices
+        from .sessions import tag
+        return tag(prices, symbol, metadata or {})

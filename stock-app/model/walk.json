@@ -1,0 +1,42 @@
+{
+  "n": 962,
+  "first": "2025-01-01",
+  "last": "2026-12-28",
+  "results": {
+    "Elastic Net": {
+      "mae": 1.7184,
+      "direction": 48.5447,
+      "coverage": 80.2495,
+      "width": 5.7562,
+      "rmse": 2.6507
+    },
+    "Previous close": {
+      "mae": 1.712,
+      "direction": null,
+      "coverage": 79.6258,
+      "width": 5.6645,
+      "rmse": 2.6474
+    },
+    "Ridge": {
+      "mae": 1.7256,
+      "direction": 48.5447,
+      "coverage": 79.7297,
+      "width": 5.7612,
+      "rmse": 2.6543
+    },
+    "V3": {
+      "mae": 1.7157,
+      "direction": 48.9605,
+      "coverage": 80.3534,
+      "width": 5.7175,
+      "rmse": 2.64
+    },
+    "XGBoost": {
+      "mae": 1.8322,
+      "direction": 47.4012,
+      "coverage": 79.6258,
+      "width": 5.7582,
+      "rmse": 2.8711
+    }
+  }
+}

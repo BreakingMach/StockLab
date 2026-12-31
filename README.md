@@ -6,6 +6,16 @@ An experimental machine-learning terminal for **next-session adjusted closing-pr
 
 The hosted app uses Render's free tier and may take about a minute to wake after inactivity. Use the launch link above: it checks server readiness and opens the terminal only after the model is loaded. The launcher stops checking after two minutes and offers a manual retry; it does not keep the service running in the background.
 
+## Research terminal
+
+[Model methodology, walk-forward results and limitations](stock-app/MODEL.md)
+
+V3 remains experimental. On the two-symbol comparison, previous close had lower mean absolute error. V3 had slightly lower root mean squared error. News is independent of the price estimate.
+
+![Desktop equity research view](stock-app/terminal-1440.jpg)
+
+[Mobile terminal screenshot](stock-app/terminal-390.jpg)
+
 ## Features
 
 - Search supported US, NSE and BSE equity tickers (for example, `NVDA`, `INFY.NS`, and `TCS.BO`).

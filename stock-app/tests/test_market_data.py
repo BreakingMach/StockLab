@@ -93,9 +93,9 @@ def test_yfinance_fetcher_calls_auto_adjust_true(monkeypatch: pytest.MonkeyPatch
     class FakeTicker:
         def __init__(self, symbol: str) -> None:
             self.symbol = symbol
-            self.history_metadata = {"instrumentType": "EQUITY"}
+            self.history_metadata = {"instrumentType": "EQUITY","currency":"USD","exchangeTimezoneName":"America/New_York"}
 
-        def history(self, *, period: str, auto_adjust: bool) -> pd.DataFrame:
+        def history(self, *, period: str, auto_adjust: bool, timeout: int) -> pd.DataFrame:
             calls.append((self.symbol, period, auto_adjust))
             return sample_df
 
@@ -115,7 +115,7 @@ def test_yfinance_fetcher_empty_non_equity_and_exception_paths(
         def __init__(self, symbol: str) -> None:
             self.history_metadata = {}
 
-        def history(self, *, period: str, auto_adjust: bool) -> pd.DataFrame:
+        def history(self, *, period: str, auto_adjust: bool, timeout: int) -> pd.DataFrame:
             return pd.DataFrame()
 
     monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=EmptyTicker))
@@ -127,7 +127,7 @@ def test_yfinance_fetcher_empty_non_equity_and_exception_paths(
         def __init__(self, symbol: str) -> None:
             self.history_metadata = {"instrumentType": "CURRENCY"}
 
-        def history(self, *, period: str, auto_adjust: bool) -> pd.DataFrame:
+        def history(self, *, period: str, auto_adjust: bool, timeout: int) -> pd.DataFrame:
             dates = pd.bdate_range("2026-10-01", periods=25, tz="UTC")
             return pd.DataFrame({"Close": [1.1] * 25}, index=dates)
 
@@ -141,7 +141,7 @@ def test_yfinance_fetcher_empty_non_equity_and_exception_paths(
         def __init__(self, symbol: str) -> None:
             pass
 
-        def history(self, *, period: str, auto_adjust: bool) -> pd.DataFrame:
+        def history(self, *, period: str, auto_adjust: bool, timeout: int) -> pd.DataFrame:
             raise RuntimeError("Yahoo timeout")
 
     monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=BrokenTicker))

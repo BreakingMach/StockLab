@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from xgboost import XGBClassifier
+from threading import Lock
 
 from app.config import FEATURE_COLUMNS
 from app.errors import ModelLoadError
@@ -63,6 +63,7 @@ class DirectionModel:
             )
 
         try:
+            from xgboost import XGBClassifier
             classifier = XGBClassifier()
             classifier.load_model(str(model_path))
         except Exception as exc:
@@ -102,3 +103,18 @@ class DirectionModel:
             raise ModelLoadError("Model returned non-finite score output.")
 
         return up_score, down_score
+
+
+class LazyDirection:
+    def __init__(self, path):
+        if not path.is_file():
+            raise ModelLoadError("Missing legacy model")
+        self.model_path = path
+        self.lock = Lock()
+        self.model = None
+
+    def predict_up_down_scores(self, feature_row):
+        with self.lock:
+            if self.model is None:
+                self.model = DirectionModel.load_from_path(self.model_path)
+        return self.model.predict_up_down_scores(feature_row)

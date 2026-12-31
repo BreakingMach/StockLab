@@ -8,3 +8,6 @@ htmlcov/
 venv/
 .env
 *.log
+
+.research-*.csv
+.browser.py

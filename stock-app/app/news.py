@@ -413,7 +413,7 @@ class EquityHeadlines:
                 return
             if is_ambiguous_symbol(symbol) and name == base and ("$"+base) not in title:
                 return
-            records[title.lower()] = dict(title=title, url=url, seendate=date, domain=domain)
+            records["".join(ch for ch in title.casefold() if ch.isalnum())] = dict(title=title, url=url, seendate=date, domain=domain)
 
         feed = "https://feeds.finance.yahoo.com/rss/2.0/headline"
         ok = False
@@ -446,7 +446,7 @@ class EquityHeadlines:
                 pass
         if not records and not ok:
             raise NewsFetchError("unavailable","Headline provider temporarily unavailable.")
-        return "https://finance.yahoo.com/", json.dumps({"articles":sorted(records.values(), key=age)[:MAX_NEWS_ITEMS]}).encode()
+        return "https://finance.yahoo.com/", json.dumps({"articles":sorted((r for r in records.values() if age(r)<=NEWS_STALE_DAYS), key=age)[:MAX_NEWS_ITEMS]}).encode()
 
 
 class GdeltDocNewsFetcher:

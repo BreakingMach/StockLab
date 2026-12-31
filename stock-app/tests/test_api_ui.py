@@ -152,8 +152,8 @@ def test_index_renders_disclaimers_accessibility_and_static_assets() -> None:
     assert "51.35%" in html
     assert "49.8% vs 51.68%" in html
     assert "XAGUSD" in html
-    assert 'href="/static/styles.css"' in html
-    assert 'src="/static/app.js?v=3.0.0"' in html
+    assert 'href="/static/styles.css?v=4.0.0"' in html
+    assert 'src="/static/app.js?v=4.0.0"' in html
     assert "http://testserver/static/" not in html
 
     css = client.get("/static/styles.css")
@@ -319,8 +319,8 @@ def test_render_config_paths_and_dependency_constraints() -> None:
     assert procfile == f"web: {svc['startCommand']}"
 
     reqs = (app_root / "requirements.txt").read_text(encoding="utf-8")
-    assert "xgboost>=3.2.0,<4.0.0" in reqs
-    assert "yfinance>=0.2.58" in reqs
+    assert "xgboost==3.2.0" in reqs
+    assert "yfinance==1.9.0" in reqs
 
 def test_chart_without_prediction(monkeypatch):
     client, _ = _make_test_client()

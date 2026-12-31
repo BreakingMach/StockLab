@@ -1,8 +1,13 @@
-<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/studio.css?v=3.0.0"><script src="/static/app.js?v=3.0.0" defer></script></head>
+<link rel="icon" href="data:,"><title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css?v=4.0.0"><link rel="stylesheet" href="/static/studio.css?v=4.0.0"><script src="/static/app.js?v=4.0.0" defer></script></head>
 <body><div class="ambient" aria-hidden="true"></div><div class="ribbon">✦ STOCKLAB / RESEARCH NOTES</div><main class="method"><nav class="model-nav"><a href="/">← Charts</a><button id="motion" type="button">Pause</button><button id="theme-toggle" type="button"><span id="theme-toggle-label">Light</span></button></nav>
-<h1>Model &amp; signal guide</h1>
+<h1>Model &amp; Audit</h1>
+<section class="panel"><h2>Walk-forward comparison</h2>
+<p>NVDA and TCS.BO &middot; {{walk.n}} next-session returns, {{walk.first}} to {{walk.last}} (signal dates). Four expanding folds, six months of trailing calibration. Both symbols excluded from challenger fitting. Frozen V3 may have seen these names in prior years.</p>
+<table class="walk"><tr><th>Model</th><th>MAE</th><th>RMSE</th><th>Direction</th><th>80% coverage</th><th>Mean width</th></tr>
+{% for name,r in walk.results.items() %}<tr><td>{{name}}</td>{% for key in ['mae','rmse','direction','coverage','width'] %}<td data-label="{{key|title}}">{{ '%.3f%%'|format(r[key]) if r[key]!=None else 'N/A' }}</td>{% endfor %}</tr>{% endfor %}</table>
+<p>Errors and full interval widths in percentage points of return. A flat forecast abstains on direction. V3 remains experimental. No challenger improved both errors. This small survivor sample cannot establish a trading edge.</p></section>
 <section class="panel"><h2>V3 · Next-session price research</h2>
 <p>The active dashboard estimates tomorrow's adjusted closing price using a frozen standardized Ridge regression. It predicts the next-session return, then multiplies the last adjusted close by one plus that return. It requires 253 valid completed daily bars. It is not a live quote or trade recommendation.</p>
 <p>18 input features include 5/20/50/200-session moving-average distances, 1/5/20/60/252-session returns, historical volatility, RSI, drawdown, volume and intraday range. News sentiment is displayed separately and is not a predictive input; historical timestamped headlines are required to validate a numerical effect.</p>
