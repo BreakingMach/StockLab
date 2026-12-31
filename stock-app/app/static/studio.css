@@ -83,3 +83,34 @@ body .caution-strip{order:5;background:transparent;color:var(--text-secondary);b
  body .ohlc-table{min-width:0;width:100%;font-size:10px}
  body .ohlc-table td,body .ohlc-table th{padding:4px 1px;white-space:normal}
 }
+
+/* Identity and interaction states */
+.wordmark{display:inline-flex;align-items:center;gap:10px;font:700 23px/1 Inter,system-ui,sans-serif;letter-spacing:-.055em;color:var(--text-primary)}
+.brand-cluster h1{margin:0}
+.wordmark img{transition:transform .22s ease}
+.wordmark:hover img{transform:rotate(-6deg) scale(1.06)}
+body button,body #symbol-input,body #exchange{transition:background-color .2s,border-color .18s,box-shadow .18s,transform .16s}
+body button:active{transform:translateY(1px) scale(.96)}
+body #symbol-input:focus,body #exchange:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 16%,transparent)}
+#theme-toggle svg{transition:transform .22s ease-out}
+#theme-toggle[aria-pressed=true] svg{transform:rotate(180deg)}
+#overview strong,.price-lead strong,details[open]>:not(summary){animation:reveal .2s ease-out}
+#overview strong{display:inline-block}
+@keyframes reveal{from{opacity:.35;transform:translateY(4px)}}
+@media(hover:hover){
+ .price-tiles>div,.news-item{transition:background-color .18s}
+ .price-tiles>div:hover,.news-item:hover{background-color:color-mix(in srgb,var(--accent) 6%,transparent)}
+}
+html,body{max-width:100%;overflow-x:clip}
+body .panel,body .terminal-main,body .watch,.chart-viewport,.method table{max-width:100%}
+body .watch{flex-wrap:wrap}
+.method td,.method th{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .wordmark{font-size:20px;gap:8px}
+ .wordmark img{width:32px;height:32px}
+ body table{width:100%;min-width:0;table-layout:fixed}
+ body table th,body table td{white-space:normal;overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){
+ .wordmark:hover img,body button:hover,body button:active{transform:none}
+}

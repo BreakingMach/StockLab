@@ -152,8 +152,8 @@ def test_index_renders_disclaimers_accessibility_and_static_assets() -> None:
     assert "51.35%" in html
     assert "49.8% vs 51.68%" in html
     assert "XAGUSD" in html
-    assert 'href="/static/styles.css?v=4.0.0"' in html
-    assert 'src="/static/app.js?v=4.0.0"' in html
+    assert 'href="/static/styles.css?v=4.1.0"' in html
+    assert 'src="/static/app.js?v=4.1.0"' in html
     assert "http://testserver/static/" not in html
 
     css = client.get("/static/styles.css")

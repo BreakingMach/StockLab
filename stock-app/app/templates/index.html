@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" href="data:,"><title>StockLab · Equity research</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4.0.0" />
-  <link rel="stylesheet" href="/static/studio.css?v=4.0.0" />
+  <link rel="icon" href="/static/stocklab.svg"><title>StockLab · Equity research</title>
+  <link rel="stylesheet" href="/static/styles.css?v=4.1.0" />
+  <link rel="stylesheet" href="/static/studio.css?v=4.1.0" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -15,27 +15,7 @@
   <header class="terminal-topbar">
     <div class="container topbar-inner">
       <div class="brand-cluster">
-        <h1><svg aria-hidden="true"
-  class="lucide lucide-chart-candlestick"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M9 5v4" />
-  <rect width="4" height="6" x="7" y="9" rx="1" />
-  <path d="M9 15v2" />
-  <path d="M17 3v2" />
-  <rect width="4" height="8" x="15" y="5" rx="1" />
-  <path d="M17 13v3" />
-  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
-</svg> StockLab</h1>
-        <a href="/model">Model &amp; audit ↗</a>
+        <h1><span class="wordmark"><img src="/static/stocklab.svg" width="38" height="38" alt="">StockLab</span></h1>
       </div>
       <div class="topbar-controls">
         <form id="predict-form" method="post" action="/" class="terminal-search-form" novalidate>
@@ -319,7 +299,7 @@
                   role="img"
                   aria-label="{{ result.symbol }} daily candlesticks through {{ result.chart.latest_completed_bar }}"
                 >
-                  <link rel="icon" href="data:,"><title>{{ result.symbol }} historical daily adjusted candlesticks</title>
+                  <link rel="icon" href="/static/stocklab.svg"><title>{{ result.symbol }} historical daily adjusted candlesticks</title>
                   <desc>Completed daily bars from {{ result.chart.start_date }} to {{ result.chart.end_date }}</desc>
 
                   {% for tick in s.grid_ticks %}
@@ -422,7 +402,7 @@
                   role="img"
                   aria-label="Adjusted close trend for {{ result.symbol }}"
                 >
-                  <link rel="icon" href="data:,"><title>{{ result.symbol }} completed daily adjusted close</title>
+                  <link rel="icon" href="/static/stocklab.svg"><title>{{ result.symbol }} completed daily adjusted close</title>
                   <polygon class="spark-area" points="{{ sp.area_points }}" />
                   <polyline class="spark-line" points="{{ sp.line_points }}" />
                   <circle class="spark-dot" cx="{{ sp.last_x }}" cy="{{ sp.last_y }}" r="4.5" />
@@ -697,7 +677,7 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
+    <div class="container footer-inner"><a href="/model">Model &amp; audit</a>
       <p>
         StockLab · Experimental models · Historical bars only · Not investment or trading advice.
       </p>
@@ -707,6 +687,6 @@
   {% if result and result.chart %}
     <script id="initial-chart-payload" type="application/json">{{ result | tojson }}</script>
   {% endif %}
-  <script src="/static/app.js?v=4.0.0" defer></script>
+  <script src="/static/app.js?v=4.1.0" defer></script>
 </body>
 </html>

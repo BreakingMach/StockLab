@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <title>StockLab</title>
+  <rect width="40" height="40" rx="11" fill="#102747"/>
+  <path fill="#92C6FF" d="M32 7H17a9 9 0 0 0-9 9c0 3 1.5 5.5 4 7l5-5c-1.6 0-2.5-.8-2.5-2.2s1-2.3 2.5-2.3h8.5z"/>
+  <path fill="#63DFBA" d="M8 33h15a9 9 0 0 0 9-9c0-3-1.5-5.5-4-7l-5 5c1.6 0 2.5.8 2.5 2.2s-1 2.3-2.5 2.3h-8.5z"/>
+  <path fill="#F1F7FF" d="m12 25 10-10h6L18 25z"/>
+</svg>
