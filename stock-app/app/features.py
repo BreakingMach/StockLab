@@ -316,3 +316,40 @@ def prepare_latest_inference_row(
         skipped_ohlc_bars=skipped_ohlc,
         has_volume=has_volume,
     )
+
+
+def prepare_chart_history(prices: pd.DataFrame, *, symbol: str,
+                          as_of: pd.Timestamp | None = None,
+                          max_staleness_days: int = DEFAULT_MAX_STALENESS_DAYS
+                          ) -> tuple[InferenceFeatureResult, str | None]:
+    """Historical chart inputs independent of any model's feature requirements.
+
+    Invalid close rows and invalid OHLC candles are omitted, not imputed.
+    The latest valid historical date is exposed even if the provider supplied
+    a newer incomplete row; a forecast must still use its own stricter checks.
+    """
+    completed, cutoff, excluded = filter_completed_bars(prices, as_of=as_of)
+    close = pd.to_numeric(completed["Close"], errors="coerce").where(lambda c: (c > 0) & np.isfinite(c))
+    valid = close.dropna()
+    if len(valid) < 2:
+        raise InsufficientDataError(f"No usable completed historical price window for {symbol}.")
+    latest = valid.index[-1].date()
+    age = (cutoff.date() - latest).days
+    if age > max_staleness_days:
+        raise StaleDataError(f"Latest valid historical price for {symbol} is {latest} ({age} days old).")
+    features = compute_pooled_features(close)
+    ohlc, available, skipped, volume = _extract_completed_ohlc_bars(
+        completed, close, features["return_1"], close.rolling(5).mean(), close.rolling(20).mean())
+    # Do not display a misleading candle chart ending before the latest valid close.
+    if available and ohlc[-1].date != latest.isoformat():
+        ohlc, available, volume = (), False, False
+    invalid = int(close.isna().sum())
+    note = (f"{invalid} provider row(s) with missing/invalid adjusted closes were excluded from the historical chart. "
+            f"Last valid close: {latest.isoformat()}; provider rows extend to {completed.index[-1].date().isoformat()}. "
+            "No missing values were filled.") if invalid else None
+    series = tuple(PricePoint(idx.date().isoformat(), float(val)) for idx, val in valid.tail(MAX_CHART_BARS).items())
+    latest_features = features.loc[[valid.index[-1]]]
+    feature_values = {col: float(x) for col, x in latest_features.iloc[0].items() if np.isfinite(x)}
+    return InferenceFeatureResult(latest_features, feature_values, latest.isoformat(),
+                                  float(valid.iloc[-1]), len(valid), excluded, age,
+                                  series, ohlc, available, skipped, volume), note

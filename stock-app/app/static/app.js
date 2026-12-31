@@ -86,6 +86,7 @@
   const chartContent = document.getElementById("chart-content");
   const newsPanel = document.getElementById("news-panel");
   const resultSection = document.getElementById("result-section");
+  const pricePanel = document.getElementById("price-forecast");
 
   if (!form || !input || !submitBtn || !statusBanner || !loadingBanner || !chartEmptyState || !chartContent || !newsPanel || !resultSection) {
     return;
@@ -123,7 +124,7 @@
       chartEmptyState.classList.remove("is-hidden");
       loadingBanner.querySelector("span:last-child").textContent = "Loading " + input.value + " prices and headlines…";
     }
-    if (isBusy) document.getElementById("pulse").classList.add("is-hidden");
+    if (isBusy) { document.getElementById("pulse").classList.add("is-hidden"); pricePanel?.classList.add("is-hidden"); }
     if (isBusy) document.getElementById("decision").classList.add("is-hidden");
     submitBtn.disabled = false;
     submitBtn.setAttribute("aria-busy", isBusy ? "true" : "false");
@@ -232,6 +233,23 @@
     }
     const bars = getVisibleBars(chart);
     state.visibleBars = bars;
+    // The summary must refer to the selected window, not the full backend history.
+    if (bars.length >= 2) {
+      const summary = chartContent.querySelectorAll(".summary-strip .stat-v");
+      const low = Math.min(...bars.map(b => b.low ?? b.close));
+      const high = Math.max(...bars.map(b => b.high ?? b.close));
+      const change = 100 * (bars.at(-1).close / bars[0].close - 1);
+      if (summary.length >= 3) {
+        summary[0].textContent = bars[0].date + " → " + bars.at(-1).date;
+        summary[1].textContent = formatPrice(low) + " / " + formatPrice(high);
+        summary[2].textContent = formatSigned(change) + "%";
+        if (summary[3]) {
+          const up = bars.filter(b => b.close > b.open).length;
+          summary[3].textContent = up + " / " + (bars.length - up);
+        }
+      }
+      viewport.setAttribute("aria-label", "Historical daily chart for " + state.payload.symbol + " from " + bars[0].date + " to " + bars.at(-1).date);
+    }
     if (bars.length < 2) {
       return;
     }
@@ -483,7 +501,7 @@
     set("high",formatPrice(high));
     const ret = 100 * (last / prices[14] - 1);
     set("return", (ret > 0 ? "+" : "") + ret.toFixed(2) + "%");
-    const vol = data.features.find(f => f.name === "volatility_20");
+    const vol = (data.features || []).find(f => f.name === "volatility_20");
     set("vol",vol ? (100 * vol.value).toFixed(2) + "%" : "Unavailable");
     const bars = (data.chart?.bars || []).slice(-21);
     let ratio = "Unavailable";
@@ -504,10 +522,8 @@
     statusBanner.innerHTML = "";
 
     const chart = data.chart;
-    const badgeClass = data.is_training_symbol ? "badge-warn" : "badge-neutral";
-    const badgeText = data.is_training_symbol
-      ? "Training-pool symbol (in-sample refit)"
-      : "Unseen symbol (out-of-sample)";
+    const badgeClass = "badge-neutral";
+    const badgeText = "Historical prices";
     const excludedNote =
       data.excluded_today_bars > 0
         ? " (" + escapeHtml(data.excluded_today_bars) + " in-progress bar(s) for today excluded.)"
@@ -570,7 +586,7 @@
         '<div><dt>Completed Bars</dt><dd class="mono tabular">' + escapeHtml(data.completed_bars_used) + "</dd></div></dl>" +
         '<p class="historical-only-banner"><strong>Historical Data Only:</strong> ' +
         escapeHtml(chart.historical_notice) + excludedNote + "</p>" +
-        ohlcNoticeHtml +
+        ohlcNoticeHtml + (data.data_quality_note ? '<p class="ohlc-notice">' + escapeHtml(data.data_quality_note) + "</p>" : "") +
         "</div>" +
         '<div class="chart-toolbar" role="toolbar" aria-label="Chart range and overlays">' +
         '<div class="toolbar-group" role="group" aria-label="Session window">' +
@@ -605,6 +621,45 @@
     }
 
     labelTables();
+  }
+
+  // V3 is the active model. The /api/predict endpoint remains legacy research only.
+  function renderPriceForecast(payload) {
+    if (!pricePanel) return;
+    const p = payload.forecast, news = payload.news;
+    const symbol = escapeHtml(payload.symbol || input.value);
+    if (!p) {
+      pricePanel.innerHTML = '<div class="price-lead"><small>V3 · ' + symbol +
+        '</small><strong>Forecast unavailable</strong><p>' +
+        escapeHtml(payload.forecast_error?.message || "The latest data cannot be scored.") +
+        '</p><a href="/model">View model &amp; audit ↗</a></div>';
+    } else {
+      const money = value => escapeHtml(p.currency + " " + formatPrice(value));
+      const pct = value => escapeHtml(formatSigned(value) + "%");
+      const range = values => money(values[0]) + " – " + money(values[1]);
+      const tile = (label, value, note = "") => '<div><small>' + label + '</small><b>' + value +
+        '</b><span>' + note + '</span></div>';
+      const top = (p.contributions_bps || []).slice(0, 5).map(x =>
+        '<li>' + escapeHtml(x.feature) + ': ' + escapeHtml(formatSigned(x.bps)) + ' bps</li>').join("");
+      pricePanel.innerHTML =
+        '<div class="price-lead"><small>V3 · ' + symbol + ' · After ' + escapeHtml(p.latest_data_date) +
+        '</small><span>Experimental next adjusted close</span><strong aria-label="Experimental next closing price">' +
+        money(p.candidate_next_close) + '</strong><p>Model move ' + pct(p.candidate_return_pct) +
+        ' · No statistically reliable advantage over last-close baseline.</p>' +
+        '<p>For the session after the displayed date; that session may already be underway or finished.</p>' +
+        '<a href="/model">Model validation &amp; limitations ↗</a></div>' +
+        '<div class="price-tiles">' +
+        tile("01 / Last-close reference", money(p.reference_next_close), "Simple no-change baseline") +
+        tile("02 / Nominal 80% model range", range(p.candidate_range), "80.37% historical test coverage; not a guarantee") +
+        tile("03 / 252-session return", pct(p.year_return_pct), "MA 20 " + money(p.moving_averages["20"]) + " · MA 200 " + money(p.moving_averages["200"])) +
+        tile("04 / Recent news tone", escapeHtml(news?.overall_tone || "Unavailable"), "Context only · no numeric model adjustment") +
+        '</div><details class="price-details"><summary>Model inputs and estimate breakdown</summary><p>Ridge regression on 18 standardized features. Top contributions to predicted return (basis points); intercept ' +
+        escapeHtml(formatSigned(p.intercept_bps)) + ' bps.</p><ul>' + top +
+        '</ul><p>Baseline nominal 80% range: ' + range(p.reference_range) + '. Research only, not trading advice.</p></details>';
+    }
+    pricePanel.classList.remove("is-hidden");
+    try { renderNewsPanel(news); }
+    catch (error) { console.error("Headline rendering failed", error); }
   }
 
   function renderResult(data) {
@@ -823,42 +878,42 @@
     else setBusy(true);
     let chartReady = Boolean(preview);
     try {
-      const prices = await fetch("/api/chart?symbol=" + encodeURIComponent(cleaned), {
-        signal: current.signal, headers: {Accept:"application/json"}
-      });
-      const snapshot = await prices.json();
-      if (current !== request) return;
-      if (!prices.ok || !snapshot.chart?.bars?.length) {
-        if (preview) throw Error("Price refresh failed");
-        showError(snapshot.error?.code || "chart_error", snapshot.error?.message || "No chart data for this ticker.");
-        return;
+      try {
+        const prices = await fetch("/api/chart?symbol=" + encodeURIComponent(cleaned), {
+          signal: current.signal, headers: {Accept:"application/json"}
+        });
+        const snapshot = await prices.json();
+        if (current !== request) return;
+        if (prices.ok && snapshot.chart?.bars?.length) {
+          renderChart(snapshot);
+          renderPulse(snapshot);
+          chartReady = true;
+        } else if (!preview) {
+          showError(snapshot.error?.code || "chart_error", snapshot.error?.message || "No chart data for this ticker.");
+        }
+      } catch (error) {
+        if (current !== request) return;
+        if (!preview) showError("chart_unavailable", "Could not load historical prices; checking V3 forecast separately.");
       }
-      renderChart(snapshot);
-      chartReady = true;
-      loadingBanner.querySelector("span:last-child").textContent = "Chart ready · Loading forecast and news…";
-      const response = await fetch("/api/predict", {
-        signal: current.signal,
-        method:"POST",
-        headers: {"Content-Type":"application/json", Accept:"application/json"},
-        body:JSON.stringify({symbol:cleaned})
+      loadingBanner.querySelector("span:last-child").textContent = "Loading V3 forecast and news…";
+      const response = await fetch("/api/price-forecast?symbol=" + encodeURIComponent(cleaned), {
+        signal: current.signal, headers: {Accept:"application/json"}
       });
       const payload = await response.json();
       if (current !== request) return;
-      if (!response.ok || !payload?.calibrated) throw Error("Analysis unavailable");
-      if (payload.latest_data_date !== snapshot.latest_data_date) renderChart(payload);
-      renderResult(payload);
+      if (!response.ok) throw Error(payload.error?.message || "V3 analysis unavailable");
+      renderPriceForecast(payload);
+      if (chartReady) {
+        statusBanner.classList.add("is-hidden");
+        input.removeAttribute("aria-invalid");
+      }
       document.querySelectorAll(".watch button").forEach(button =>
         button.setAttribute("aria-pressed", String(button.dataset.symbol === cleaned)));
       if (input.value === cleaned) resetSearch();
     } catch (error) {
       if (current !== request) return;
       console.error("StockLab request", error);
-      if (chartReady) {
-        statusBanner.textContent = "Forecast or news unavailable. The price chart is still available.";
-        statusBanner.classList.remove("is-hidden");
-      } else {
-        showError("chart_unavailable", "Could not load the price chart. Try again shortly.");
-      }
+      renderPriceForecast({symbol:cleaned, forecast_error:{message: error.message || "V3 forecast unavailable. Try again shortly."}});
     } finally {
       if (current === request) setBusy(false);
     }

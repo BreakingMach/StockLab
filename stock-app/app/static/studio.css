@@ -144,3 +144,22 @@ table :is(th,td,code){white-space:normal;overflow-wrap:anywhere}
 body .loading-banner{color:var(--text-primary);background:var(--bg-surface);border:2px solid var(--edge)}
 @media(max-width:380px){#decision .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}#decision .tiles b{font-size:1rem}}
 @media(max-width:350px){#decision .tiles{grid-template-columns:1fr}}
+
+/* V3 forecast is the primary analysis, with legacy direction results retained separately. */
+.price-forecast:not(.is-hidden){display:grid;grid-template-columns:0.85fr 1.15fr;padding:0;overflow:hidden;align-items:stretch}
+.price-lead{display:grid;align-content:center;gap:8px;padding:clamp(16px,2.1vw,28px);border-right:2px solid var(--edge);min-width:0}
+.price-lead small{background:var(--yellow);color:var(--ink);font-weight:700;padding:4px 8px;width:fit-content;border:1px solid var(--ink)}
+.price-lead strong{font:700 clamp(1.6rem,3.15vw,3.4rem)/1.1 var(--display);letter-spacing:-.04em;overflow-wrap:anywhere;color:var(--text-primary)}
+.price-lead p{font-size:var(--small);margin:0;line-height:1.4}
+.price-lead a{font-size:var(--small);font-weight:700}
+.price-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:clamp(12px,1.8vw,22px);gap:10px;min-width:0}
+.price-tiles>div{display:grid;align-content:center;gap:4px;padding:12px;border:2px solid var(--ink);box-shadow:3px 3px var(--ink);background:var(--yellow);color:var(--ink);overflow-wrap:anywhere}
+.price-tiles>div:nth-child(2){background:var(--aqua)}
+.price-tiles>div:nth-child(3){background:var(--pink)}
+.price-tiles>div:nth-child(4){background:var(--ink);color:#fff;border-color:var(--edge)}
+.price-tiles small{font-size:.75rem;font-weight:700;text-transform:uppercase}
+.price-tiles b{font:700 clamp(1rem,1.5vw,1.45rem)/1.2 var(--display)}
+.price-tiles span{font-size:.8rem}
+.price-details{grid-column:1/-1;padding:10px 18px;border-top:2px solid var(--edge);font-size:var(--small)}
+@media(max-width:800px){.price-forecast:not(.is-hidden){grid-template-columns:1fr}.price-lead{border-right:0;border-bottom:2px solid var(--edge)}}
+@media(max-width:380px){.price-tiles{grid-template-columns:1fr}}

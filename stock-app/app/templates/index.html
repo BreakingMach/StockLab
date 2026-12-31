@@ -108,7 +108,7 @@
         <h2 id="disclaimer-heading">{{ disclaimer_headline }}</h2>
       </div>
       <details><summary>Model limitations</summary><p class="caution-strip-text">
-        <strong>Original model only:</strong> {{ disclaimer_score_label }}
+        <strong>Active V3 price model:</strong> Experimental estimates and nominal 80% ranges, not trading advice. No statistically reliable edge; sentiment is context only. <strong>Legacy direction model:</strong> {{ disclaimer_score_label }}
         <strong>Unproven Generalization:</strong> {{ generalization_warning }}
         <strong>Strict Non-Substitution:</strong> {{ non_substitution_notice }}
       </p></details>
@@ -137,15 +137,29 @@
     >
       <span class="spinner" aria-hidden="true"></span>
       <span>
-        Fetching completed daily OHLCV history via yfinance (auto_adjust=True) and scoring 6 features…
+        Loading historical prices, V3 next-close estimate and headlines…
       </span>
     </div>
 
+    <section id="price-forecast" aria-label="StockLab V3 experimental price forecast" aria-live="polite" class="panel price-forecast{% if not price_result %} is-hidden{% endif %}">
+      {% if price_result and price_result.forecast %}
+        {% set p = price_result.forecast %}
+        <div class="price-lead"><small>V3 · {{ p.symbol }} · After {{ p.latest_data_date }}</small>
+          <span>Experimental next adjusted close ({{ p.currency }})</span>
+          <strong>{{ "%.2f"|format(p.candidate_next_close) }}</strong>
+          <p>No statistically reliable predictive edge. Baseline: {{ "%.2f"|format(p.reference_next_close) }}.</p>
+          <a href="/model">Model validation and limitations ↗</a>
+        </div><div class="price-tiles"><div><small>Nominal 80% model range</small><b>{{ "%.2f"|format(p.candidate_range[0]) }} – {{ "%.2f"|format(p.candidate_range[1]) }}</b></div>
+          <div><small>Prior 252 sessions</small><b>{{ "%+.2f"|format(p.year_return_pct) }}%</b></div></div>
+      {% elif price_result and price_result.forecast_error %}
+        <div class="price-lead"><small>V3 · {{ price_result.symbol }}</small><strong>Forecast unavailable</strong><p>{{ price_result.forecast_error.message }}</p></div>
+      {% endif %}
+    </section>
     <section id="decision" aria-live="polite" class="panel{% if not result %} is-hidden{% endif %}" data-side="{{ result.signal.label if result else '' }}">
       <div class="lead">
         <small id="sig-date">After {{ result.latest_data_date if result else "" }}</small>
         <div class="headline"><span id="sig-symbol">{{ result.symbol if result else "" }}</span><strong id="sig-label">{{ result.signal.label if result else "" }}</strong></div>
-        <span>Research signal · No proven trading edge</span>
+        <span>Legacy direction research signal · No proven trading edge</span>
         <div class="actions"><a href="#chart-panel">View chart ↓</a><a href="/model">How it works ↗</a></div>
       </div>
       <div class="tiles">
@@ -167,7 +181,7 @@
         {% with result = result or chart_preview %}
         <div id="chart-empty-state" class="chart-empty {% if result %}is-hidden{% endif %}">
           <h2 id="browse-heading">Explore an equity</h2>
-          <p>Enter a ticker above or choose a company to view its price history, news and experimental direction score.</p>
+          <p>Enter a ticker above or choose a company to view price history, news and the experimental next-close estimate.</p>
           {% set companies = {"AAPL":"Apple","MSFT":"Microsoft","JPM":"JPMorgan Chase","INFY.NS":"Infosys","RELIANCE.NS":"Reliance Industries","HINDCOPPER.NS":"Hindustan Copper"} %}
           <div class="directory">
             {% for ex in example_symbols %}
@@ -585,9 +599,9 @@
       </section>
       </div>
 
-      <aside class="dock-column" aria-label="Experimental direction model and benchmark evidence">
+      <aside class="dock-column" aria-label="Experimental forecast details and benchmark evidence">
         <section id="forecast" class="panel{% if not result %} is-hidden{% endif %}" aria-live="polite">
-          <h2>Next session <span id="forecast-symbol">{{ result.symbol if result else "" }}</span></h2>
+          <h2>Legacy direction <span id="forecast-symbol">{{ result.symbol if result else "" }}</span></h2>
           <p>XGBoost · Rolling regional calibration</p>
           <div class="score-grid">
             <div class="score-metric score-up">Higher<strong id="cal-up" class="score-value">{{ result.calibrated.up_label if result else "" }}</strong></div>

@@ -3,7 +3,17 @@
 <title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/studio.css"><script src="/static/app.js" defer></script></head>
 <body><div class="ambient" aria-hidden="true"></div><div class="ribbon">✦ STOCKLAB / RESEARCH NOTES</div><main class="method"><nav class="model-nav"><a href="/">← Charts</a><button id="motion" type="button">Pause</button><button id="theme-toggle" type="button"><span id="theme-toggle-label">Light</span></button></nav>
 <h1>Model &amp; signal guide</h1>
-<section class="panel"><h2>Reading the first panel</h2>
+<section class="panel"><h2>V3 · Next-session price research</h2>
+<p>The active dashboard estimates tomorrow's adjusted closing price using a frozen standardized Ridge regression. It predicts the next-session return, then multiplies the last adjusted close by one plus that return. It requires 253 valid completed daily bars. It is not a live quote or trade recommendation.</p>
+<p>18 input features include 5/20/50/200-session moving-average distances, 1/5/20/60/252-session returns, historical volatility, RSI, drawdown, volume and intraday range. News sentiment is displayed separately and is not a predictive input; historical timestamped headlines are required to validate a numerical effect.</p>
+<table><thead><tr><th>2025–26 test (11,444 rows)</th><th>V3 Ridge</th><th>Last-close baseline</th></tr></thead><tbody>
+<tr><td>Return RMSE</td><td>1.75473%</td><td>1.75546%</td></tr>
+<tr><td>Price MAPE</td><td>1.20066%</td><td>1.19745%</td></tr>
+<tr><td>Nominal 80% range coverage</td><td>80.37%</td><td>80.42%</td></tr></tbody></table>
+<p>Selected on 2023 validation, fitted before 2024, intervals calibrated on 2024. 24 equities (18 development and six held-out tickers). A 20-date-block bootstrap found no statistically reliable improvement; the candidate slightly worsened MAPE and unseen-ticker RMSE. The last-close baseline is displayed as a comparison. No proven trading edge.</p>
+<p>Survivorship bias and repeated historical research remain limitations. <a href="/api/price-model">Recorded V3 audit &amp; feature order ↗</a></p></section>
+<h2>Legacy direction model (archived research)</h2>
+<section class="panel"><h2>Reading the legacy direction signal</h2>
 <p>The probability estimates whether the next adjusted close will rise. The separate Buy / Hold / Sell indicator measures agreement among rules. It has no validated success probability and ignores fees, spread and slippage.</p>
 <p>Buy starts at +30 and Sell at −30. Values in between mean Hold. These thresholds and weights are design choices. Several inputs use the same prices, so agreement can overstate the evidence.</p>
 <table><thead><tr><th>Input</th><th>Max points</th><th>Calculation</th></tr></thead><tbody>
@@ -74,7 +84,7 @@
 
           <dl class="provenance-list">
             <div>
-              <dt>Deployed Artifact</dt>
+              <dt>Legacy direction artifact</dt>
               <dd>
                 Refit on <code>{{ provenance.refit_rows }}</code> rows through
                 <code>{{ provenance.refit_through }}</code> across

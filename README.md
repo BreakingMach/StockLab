@@ -1,6 +1,6 @@
 # StockLab
 
-An experimental machine-learning terminal for studying **next-session equity direction** in US and Indian markets using XGBoost, FastAPI, and historical market data.
+An experimental machine-learning terminal for **next-session adjusted closing-price research** in US and Indian markets using Ridge regression, FastAPI, historical market data and separately displayed news sentiment. The prior XGBoost direction experiments remain available for reproducibility.
 
 [**Launch StockLab**](https://breakingmach.github.io/StockLab/launch.html) · [Project overview](https://breakingmach.github.io/StockLab/) · [Model & audit](https://stocklab-qf07.onrender.com/model)
 
@@ -11,14 +11,28 @@ The hosted app uses Render's free tier and may take about a minute to wake after
 - Search supported US, NSE and BSE equity tickers (for example, `NVDA`, `INFY.NS`, and `TCS.BO`).
 - Explore historical adjusted daily candlesticks, closing prices, moving averages and volume. The chart has a dedicated API and loads independently of model inference and headlines.
 - Inspect Market Pulse: 20-session closing range, five-session return, daily volatility and relative volume.
-- Compare the raw pooled XGBoost score with a separate chronologically trained and regionally calibrated model estimate.
-- Review an experimental Buy / Hold / Sell rule combining model score, trend, momentum, RSI and recent relevant headline sentiment. The rule is **not** a validated trading strategy or a probability.
-- Inspect the six model features, provenance, historical calibration and bias by market and ticker.
+- Explore the active V3 candidate next-close estimate, nominal 80% calibrated range, last-close baseline, trailing 252-session return, moving averages and feature contributions. Forecasting requires 253 valid completed bars; invalid or stale input is surfaced rather than filled.
+- Review price-based features and recent headline sentiment as contextual evidence. News does **not** numerically change V3 estimates.
+- Inspect V3 model provenance and historical performance, with legacy direction research retained in the model guide and API.
 - Use the responsive terminal with light/dark themes and controllable background motion.
 
 Historical bars come from Yahoo Finance via `yfinance`, with incomplete current-day bars excluded. Ticker and headline coverage depend on the upstream providers; no real-time quote or order execution is offered.
 
-## Research results
+## V3 price research (active dashboard)
+
+The tested [Kaggle V3 research notebook](stock-app/stocklab-price-v3.ipynb) compares Ridge, Huber and XGBoost return regression. Its selected standardized Ridge model is stored as plain, validated numeric [parameters and audit](stock-app/model/price_v3.json); no pickle is loaded in production.
+
+| 2025–26 historical evaluation (11,444 outcomes) | Candidate V3 | Last-close baseline |
+| --- | ---: | ---: |
+| Return RMSE | 1.75473% | 1.75546% |
+| Price MAPE | 1.20066% | 1.19745% |
+| Nominal 80% interval coverage | 80.37% | 80.42% |
+
+Eighteen development tickers and six held-out tickers. Training before 2023, selection on 2023, refit before 2024, interval calibration on 2024; subsequent 2025–26 evaluation. The block-bootstrap improvement interval contains zero, MAPE is slightly worse, and unseen-ticker RMSE did not improve. The model **does not establish a statistically reliable predictive or trading edge**. Its estimate is displayed for research with the last-close reference, not a recommendation.
+
+The V3 historical target is next-session adjusted (split/dividend-adjusted) close, not a live intraday price. A missing latest observation can prevent a forecast while a valid earlier historical chart and current news remain available. News needs a historical timestamped archive before its predictive effect can be trained and evaluated. No proprietary Jane Street algorithm was reproduced.
+
+## Legacy direction research results
 
 The original notebook's recorded chronological out-of-sample evaluation:
 
@@ -64,7 +78,8 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Historical market-data and 
 ## Project files
 
 - [Application and technical documentation](stock-app/README.md)
-- [Research notebook](stock-app/pooled-equity-research.ipynb)
+- [V3 price research notebook](stock-app/stocklab-price-v3.ipynb)
+- [Legacy direction research notebook](stock-app/pooled-equity-research.ipynb)
 - [Model artifacts and audit](stock-app/model/)
 - [Backend and frontend](stock-app/app/)
 - [Tests](stock-app/tests/)

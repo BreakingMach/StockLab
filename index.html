@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StockLab | Equity Research</title>
-  <meta name="description" content="StockLab is an experimental XGBoost workbench for next-session equity direction research.">
+  <meta name="description" content="StockLab is an experimental workbench for next-session adjusted closing-price research.">
   <style>
     :root{color-scheme:dark;font:16px/1.6 system-ui,-apple-system,sans-serif;background:#0b1016;color:#e7eef5;--surface:#111922;--subtle:#16212c;--border:#263544;--muted:#a5b4c3;--mint:#9ce6d0;--blue:#82baff}
     *,*::before,*::after{box-sizing:border-box}
@@ -74,8 +74,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div>
         <span class="eyebrow">An experimental ML workbench</span>
-        <h1 id="hero-title">Explore equity direction.</h1>
-        <p class="lede">Research next-session stock direction using historical adjusted prices, a pooled XGBoost classifier and an interactive equity terminal.</p>
+        <h1 id="hero-title">Explore the next close.</h1>
+        <p class="lede">Explore an experimental next-session adjusted-close estimate using Ridge regression, year-long market features, calibrated ranges and contextual headlines.</p>
         <div class="actions">
           <a class="button" href="launch.html">Launch StockLab ↗</a>
           <a class="button secondary" href="https://github.com/BreakingMach/StockLab">View source</a>
@@ -84,27 +84,18 @@
       </div>
       <section id="evidence" class="evidence" aria-labelledby="evidence-heading">
         <div class="evidence-header"><strong id="evidence-heading">Model evidence</strong><span class="pill">Research only</span></div>
-        <div class="metric">
-          <div class="metric-label"><span>Seen equities</span><span>2,968 rows</span></div>
-          <div class="metric-values">50.0% <small>vs 51.38% baseline</small></div>
-          <div class="track" aria-hidden="true"><span class="fill model" style="width:50%"></span></div>
-          <div class="track" aria-hidden="true"><span class="fill baseline" style="width:51.38%"></span></div>
-        </div>
-        <div class="metric">
-          <div class="metric-label"><span>Unseen equities</span><span>1,484 rows</span></div>
-          <div class="metric-values">49.8% <small>vs 51.68% baseline</small></div>
-          <div class="track" aria-hidden="true"><span class="fill model" style="width:49.8%"></span></div>
-          <div class="track" aria-hidden="true"><span class="fill baseline" style="width:51.68%"></span></div>
-        </div>
-        <div class="legend"><span><i class="model"></i> Model</span><span><i class="baseline"></i> Majority baseline</span></div>
-        <div class="warning">The model did not outperform the majority baseline in recorded out-of-sample tests. Scores are uncalibrated, not trading advice.</div>
+        <div class="metric"><div class="metric-label"><span>V3 return error (RMSE)</span><span>11,444 test outcomes</span></div>
+          <div class="metric-values">1.75473% <small>vs 1.75546% baseline</small></div></div>
+        <div class="metric"><div class="metric-label"><span>Nominal 80% interval coverage</span><span>Historical test</span></div>
+          <div class="metric-values">80.37% <small>vs 80.42% baseline</small></div></div>
+        <div class="warning">No statistically reliable predictive advantage. Price MAPE is slightly worse than the baseline; news is contextual only. Research, not trading advice.</div>
       </section>
     </section>
     <section aria-labelledby="workflow-title">
       <h2 id="workflow-title" class="section-title">Inside the research terminal</h2>
       <div class="workflow">
         <article><span class="step">01 / DATA</span><h3>Historical prices</h3><p>Load completed daily equity bars and inspect the price chart.</p></article>
-        <article><span class="step">02 / MODEL</span><h3>Direction scoring</h3><p>Compute six features and run the serialized XGBoost classifier.</p></article>
+        <article><span class="step">02 / MODEL</span><h3>Price research</h3><p>Compare the V3 Ridge estimate and 80% range with a last-close baseline.</p></article>
         <article><span class="step">03 / EVIDENCE</span><h3>Transparent evaluation</h3><p>Review the model's limitations and recorded baseline comparison.</p></article>
       </div>
       <p class="disclosure"><strong>About this site:</strong> This is a static project overview. <a href="launch.html">Open the hosted FastAPI research terminal</a> or see the repository for local setup instructions.</p>

@@ -1,12 +1,26 @@
 # StockLab — Technical documentation
 
-> **Experimental research only. Not investment or trading advice.** The raw pooled score is uncalibrated. A separate, chronologically trained model produces a regionally calibrated experimental estimate. Neither establishes a predictive edge; the combined Buy / Hold / Sell rule has not been validated as a trading strategy.
+> **Experimental research only. Not investment or trading advice.** V3 is the active dashboard's next-session adjusted-close estimate, not a validated trading signal. The following legacy direction-model details are retained for reproducibility.
+>
+> V3: standardized Ridge regression (alpha=1000), 18 inputs, 24 equities, 11,444 test outcomes. Return RMSE 1.75473% vs 1.75546% baseline; price MAPE 1.20066% vs 1.19745%. Nominal 80% interval coverage 80.37% vs 80.42%. No statistically reliable predictive advantage; news is descriptive context only.
+
+### Active V3 API and model
+
+- `GET /api/price-forecast?symbol=AAPL` returns the experimental estimated next adjusted close, model range, no-change baseline and range, MA 5/20/50/200, previous 252-session performance, sorted feature contributions and separately retrieved news.
+- `GET /api/price-model` returns recorded model provenance, evaluation gates and feature order.
+- `GET /api/chart` is independent of forecast eligibility; it omits invalid closes/candles without imputation and labels the last valid date and data-quality issue. V3 requires 253 valid completed sessions from a two-year request and withholds predictions on invalid latest inputs.
+- `model/price_v3.json` contains the exact scaler mean/scale, Ridge coefficients, intercept and calibrated range factors extracted from the tested Kaggle artifact. `app/price_forecast.py` uses the frozen numeric calculation directly; it does not load a pickle.
+- `stocklab-price-v3.ipynb` reproduces the V3 experiment and live input diagnostics. It retains the non-promotion gate and does not claim an edge; the web dashboard exposes the candidate transparently for research. `POST /api/predict` and its original artifacts remain available as **legacy direction research**, not the active forecast.
+
+### Legacy model details
+
+> The raw pooled score is uncalibrated. A separate, chronologically trained model produces a regionally calibrated experimental estimate. Neither establishes a predictive edge; the combined Buy / Hold / Sell rule has not been validated as a trading strategy.
 
 [Launch StockLab](https://breakingmach.github.io/StockLab/launch.html) · [Live model & audit](https://stocklab-qf07.onrender.com/model)
 
 ## Architecture and model contract
 
-FastAPI serves the Jinja2 terminal and JSON APIs. The browser requests `/api/chart` separately from `/api/predict`, so a chart can load before or without successful inference and news retrieval. Both share a short-lived upstream history cache. The chart uses browser-rendered SVG candles and volume, with close-only fallback for unavailable OHLC prices.
+FastAPI serves the Jinja2 terminal and JSON APIs. The browser requests `/api/chart` separately from `/api/price-forecast`, so a chart can load before or without successful inference and news retrieval. A short-lived cache is keyed by ticker and requested period. The legacy `/api/predict` endpoint remains callable. The chart uses browser-rendered SVG candles and volume, with close-only fallback for unavailable OHLC prices.
 
 Two model artifacts have distinct roles:
 

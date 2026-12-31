@@ -26,6 +26,7 @@ from app.config import (
 )
 from app.errors import AppError
 from app.market_data import HistoryFetcher, YFinanceHistoryFetcher
+from app.price_forecast import PriceForecastModel, PRICE_FEATURES, PRICE_MODEL_PATH, HISTORY_PERIOD
 from app.model import DirectionModel
 from app.news import NewsFetcher, NewsService
 from app.service import PredictionResult, PredictionService
@@ -87,10 +88,11 @@ def create_app(
     """Create and configure the FastAPI research application."""
     resolved_settings = settings or get_settings()
     loaded_model = model or DirectionModel.load_from_path(resolved_settings.model_path)
+    price_model = PriceForecastModel()
     from functools import lru_cache
     from time import monotonic
     from .market_data import validate_equity_symbol
-    from .features import prepare_latest_inference_row
+    from .features import prepare_chart_history
     from .config import TRAIN_SYMBOLS
 
     class CachedHistory(YFinanceHistoryFetcher):
@@ -112,15 +114,16 @@ def create_app(
     )
 
     app = FastAPI(
-        title="Pooled Equity Direction Research App",
-        version="1.0.0",
+        title="StockLab V3 Equity Price Research",
+        version="3.0.0",
         description=(
-            "Experimental next-session adjusted-close direction scorer reproducing the "
-            "pooled XGBoost research pipeline. Research only, not trading advice."
+            "Experimental V3 next-session adjusted-close price estimates and calibrated historical ranges. "
+            "Legacy XGBoost direction endpoints retained for research. Not trading advice."
         ),
     )
     app.state.settings = resolved_settings
     app.state.model = loaded_model
+    app.state.price_model = price_model
     app.state.service = service
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -153,6 +156,10 @@ def create_app(
             "status": "ok",
             "model_loaded": True,
             "model_file": loaded_model.model_path.name,
+            "active_model": "StockLab V3 Ridge",
+            "price_model_file": PRICE_MODEL_PATH.name,
+            "price_model_loaded": True,
+            "price_features_in_order": list(PRICE_FEATURES),
             "features_in_order": list(FEATURE_COLUMNS),
             "disclaimer": DISCLAIMER_SCORE_LABEL,
             "generalization_warning": GENERALIZATION_WARNING,
@@ -199,7 +206,7 @@ def create_app(
         try:
             ticker = validate_equity_symbol(symbol)
             prices = resolved_fetcher.fetch_daily_history(ticker, period=service.history_period)
-            bars = prepare_latest_inference_row(prices, symbol=ticker,
+            bars, data_note = prepare_chart_history(prices, symbol=ticker,
                                                 max_staleness_days=service.max_staleness_days)
             chart = build_terminal_chart_payload(
                 symbol=ticker, latest_date=bars.latest_date, recent_series=bars.recent_series,
@@ -208,14 +215,45 @@ def create_app(
             return {"symbol":ticker, "chart":chart, "latest_data_date":bars.latest_date,
                     "completed_bars_used":bars.completed_bars_count,
                     "excluded_today_bars":bars.excluded_today_bars_count,
-                    "is_training_symbol":ticker in TRAIN_SYMBOLS}
+                    "is_training_symbol":ticker in TRAIN_SYMBOLS,
+                    "recent_series":[{"date": pt.date,"close":pt.close} for pt in bars.recent_series],
+                    "features":[{"name": k,"value": v} for k,v in bars.feature_values.items()],
+                    "data_quality_note": data_note}
         except AppError as exc:
             return JSONResponse(status_code=exc.status_code,
                                 content={"error":{"code":exc.code,"message":exc.message}})
 
+    @app.get("/api/price-forecast")
+    def api_price_forecast(symbol: str = Query(min_length=1, max_length=64)):
+        """V3 is the primary UI forecast; the legacy direction API stays compatible."""
+        try:
+            ticker = validate_equity_symbol(symbol)
+        except AppError as exc:
+            return JSONResponse(status_code=exc.status_code,
+                                content={"error": {"code": exc.code, "message": exc.message}})
+        payload = {"symbol": ticker, "forecast": None, "forecast_error": None, "news": None}
+        try:
+            history = resolved_fetcher.fetch_daily_history(ticker, period=HISTORY_PERIOD)
+            payload["forecast"] = price_model.predict(
+                history, ticker, max_staleness_days=service.max_staleness_days)
+        except AppError as exc:
+            payload["forecast_error"] = {"code": exc.code, "message": exc.message}
+        try:
+            payload["news"] = service.news_service.get_symbol_news(ticker).to_api_dict()
+        except Exception:
+            # A news outage must never turn into a fabricated score or hide the price forecast.
+            payload["news"] = None
+        return payload
+
+    @app.get("/api/price-model")
+    def api_price_model():
+        return {"report": price_model.artifact["report"],
+                "provenance": price_model.artifact["provenance"],
+                "features": list(PRICE_FEATURES)}
+
     @app.post("/api/predict")
     def api_predict(payload: PredictRequest) -> JSONResponse:
-        """Validate ticker, fetch completed daily history via yfinance, and return score."""
+        """Legacy V1 direction score, retained for reproducibility and API compatibility."""
         try:
             result = service.predict(payload.symbol)
         except AppError as exc:
@@ -279,6 +317,8 @@ def create_app(
             res = service.predict(symbol)
             context["symbol"] = res.symbol
             context["result"] = _result_payload_for_view(res)
+            v3 = api_price_forecast(res.symbol)
+            if isinstance(v3, dict): context["price_result"] = v3
         except AppError as exc:
             context["error"] = {
                 "code": exc.code,
