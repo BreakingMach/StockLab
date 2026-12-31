@@ -1,139 +1,144 @@
-# Stock Direction Research Workbench
+# StockLab — Technical documentation
 
-> **Experimental Research Only — Not Trading Advice.**
-> Output scores are **uncalibrated** raw model probabilities (`XGBClassifier.predict_proba`) from an experimental research prototype. They are **not** calibrated probabilities, price predictions, or financial/trading recommendations.
->
-> **Generalization Is Unproven:** In 2024+ chronological out-of-sample tests in `pooled-equity-research.ipynb`, the model achieved **50.0% vs 51.38% majority baseline on seen symbols** (`51.35%` in earlier summary; recorded notebook run: `2,968` rows, accuracy `0.5000`, baseline `0.5138`, log loss `0.6973`, Brier `0.2521`) and **49.8% vs 51.68% majority baseline on unseen symbols** (recorded notebook run: `1,484` rows, accuracy `0.4980`, baseline `0.5168`, log loss `0.6984`, Brier `0.2525`).
+> **Experimental research only. Not investment or trading advice.** The raw pooled score is uncalibrated. A separate, chronologically trained model produces a regionally calibrated experimental estimate. Neither establishes a predictive edge; the combined Buy / Hold / Sell rule has not been validated as a trading strategy.
 
-## Overview
+[Launch StockLab](https://breakingmach.github.io/StockLab/launch.html) · [Live model & audit](https://stocklab-qf07.onrender.com/model)
 
-This standalone FastAPI web application (`stock-app`) serves the serialized XGBoost classifier (`model/pooled_equity_model.json`) and reproduces the pooled equity training cell's exact preprocessing, feature order, price adjustment, target framing, and completed-bar cutoff.
+## Architecture and model contract
 
-### Exact Model Contract
+FastAPI serves the Jinja2 terminal and JSON APIs. The browser requests `/api/chart` separately from `/api/predict`, so a chart can load before or without successful inference and news retrieval. Both share a short-lived upstream history cache. The chart uses browser-rendered SVG candles and volume, with close-only fallback for unavailable OHLC prices.
 
-- **Model artifact:** `model/pooled_equity_model.json` (XGBoost `3.4.1` JSON format with vector `base_score`, compatible with `xgboost>=3.2.0,<4.0.0`; refit across `10,862` rows through `2026-12-23` on `MSFT`, `JPM`, `INFY.NS`, and `HINDCOPPER.NS`).
-- **Adjustment:** Yahoo Finance daily history via `yfinance.Ticker(symbol).history(period="6mo", auto_adjust=True)`.
-- **No-lookahead bar filter:** Rows are filtered with `prices.index < pd.Timestamp.now(tz=prices.index.tz).normalize()`, excluding any partial or in-progress bar for the current calendar day in the symbol's exchange timezone.
-- **Exact features (in exact order):**
+Two model artifacts have distinct roles:
+
+- **Raw pooled classifier:** `model/pooled_equity_model.json` (XGBoost JSON, refit across 10,862 labeled rows through 2026-12-23 on MSFT, JPM, INFY.NS and HINDCOPPER.NS). The raw `predict_proba` score is uncalibrated; the original notebook's chronological test is documented below.
+- **Chronological classifier:** `model/chronological.json`, trained through 2022 on the same four equities. `research.py` loads this model and a rolling regional sigmoid from `model/audit.json`; the model fingerprint must match the audit. The latest fit uses outcomes through 2026-12-23. BSE and NSE symbols share the India adjustment. These scores are separately reported from the raw classifier.
+
+Both use the same documented feature pipeline:
+
+- Yahoo Finance daily data via `yfinance.Ticker(symbol).history(period="6mo", auto_adjust=True)`.
+- Bars dated today (in the exchange timezone) are excluded: `prices.index < pd.Timestamp.now(tz=prices.index.tz).normalize()`.
+- Exact feature order:
   1. `return_1`: `close.pct_change(1, fill_method=None)`
   2. `return_5`: `close.pct_change(5, fill_method=None)`
   3. `return_20`: `close.pct_change(20, fill_method=None)`
   4. `close_vs_ma_5`: `close / close.rolling(5).mean() - 1`
   5. `close_vs_ma_20`: `close / close.rolling(20).mean() - 1`
   6. `volatility_20`: `return_1.rolling(20).std()`
-- **Target definition:** `forward_return = close.shift(-1) / close - 1`; `target = (forward_return > 0).astype(int)` (next-session adjusted close strictly higher vs unchanged or lower).
-- **Minimum history:** At least **21 completed daily bars** with finite positive adjusted close values (required for 20-day return and 20-day rolling standard deviation of 1-day returns).
-- **Staleness guard:** Latest completed bar older than `10` calendar days (configurable via `STOCK_APP_MAX_STALENESS_DAYS`) is rejected as stale.
+- Target: `forward_return = close.shift(-1) / close - 1`; `target = (forward_return > 0).astype(int)` (next adjusted close strictly higher versus unchanged or lower).
+- Minimum history: 21 completed daily bars with finite positive adjusted close.
+- The latest completed bar is rejected when older than the configured staleness limit (10 calendar days by default).
 
-### Non-Substitution Policy
+### Symbol coverage and news
 
-This app accepts **Yahoo Finance equity tickers only** (for example, `AAPL`, `MSFT`, `JPM`, `INFY.NS`, `RELIANCE.NS`, `BRK-B`). It **never substitutes instruments**:
+US, NSE and BSE equity tickers are accepted; data coverage varies by provider. Examples: AAPL, MSFT, NVDA, INFY.NS, RELIANCE.NS, TCS.BO, BRK-B. Symbol search and exchange selectors are available. Non-equity tickers including FX, futures, market indices and crypto are explicitly rejected. The app never silently substitutes instruments.
 
-- `XAGUSD` spot was unavailable from the tested Yahoo endpoint and is explicitly rejected rather than mapped to silver futures (`SI=F`) or ETFs (`SLV`).
-- FX spot pairs (`=X`), futures contracts (`=F`), market indices (`^...`), and crypto pairs (`-USD`, etc.) are explicitly rejected.
+The standalone app defaults to Yahoo Finance equity headlines, with Google News India for .NS/.BO symbols and a company-search fallback when Yahoo coverage is sparse. News is sanitized, deduplicated, filtered for relevance, and scored through a transparent headline lexicon; stale or missing coverage is not treated as reliable sentiment. `NEWS_PROVIDER=gdelt` enables the alternate GDELT metadata provider for evaluation, subject to its local cooldown and cache. Headline data is not an input to either XGBoost classifier.
 
-## Project Structure
+The former silver widget is no longer part of the terminal; Market Pulse instead shows the selected equity's 20-session closing range, five-session return, daily volatility and recent relative trading volume. Standalone legacy silver status/indicative quote APIs remain, distinct from equity research. They do not substitute a proxy equity, ETF or futures contract for spot silver and do not imply a silver model.
 
-```text
-stock-app/
-├── app/
-│   ├── __init__.py
-│   ├── chart.py          # Candlestick & close-only SVG geometry + summary builder
-│   ├── config.py         # Feature order, provenance metadata, disclaimers, env settings
-│   ├── errors.py         # Typed domain errors mapped to HTTP statuses
-│   ├── features.py       # Exact pooled feature pipeline & completed-bar cutoff
-│   ├── main.py           # FastAPI app, SSR HTML routes, JSON API endpoints
-│   ├── market_data.py    # Equity ticker validation, non-substitution, yfinance fetcher
-│   ├── model.py          # XGBoost JSON loader & strict schema/feature verification
-│   ├── news.py           # News retrieval (unconfigured default; opt-in GDELT DOC 2.0) & sanitizer
-│   ├── sentiment.py      # Transparent headline lexicon scorer & tentative relevance helper
-│   ├── service.py        # End-to-end prediction + news orchestration
-│   ├── xagusd.py         # Spot XAG/USD availability status & provider configuration path
-│   ├── static/
-│   │   ├── app.js        # Progressive enhancement (fetch API, theme toggle, interactive chart)
-│   │   └── styles.css    # Accessible light/dark responsive terminal stylesheet
-│   └── templates/
-│       └── index.html    # Jinja2 responsive terminal UI
-├── model/
-│   └── pooled_equity_model.json
-├── tests/
-│   ├── test_api_ui.py
-│   ├── test_chart_ohlc.py
-│   ├── test_features_parity.py
-│   ├── test_market_data.py
-│   ├── test_model_load.py
-│   ├── test_news_sentiment.py
-│   ├── test_notebook.py
-│   └── test_xagusd.py
-├── pooled-equity-research.ipynb
-├── Procfile
-├── pytest.ini
-├── README.md
-├── render.yaml
-├── requirements-dev.txt
-└── requirements.txt
-```
+## Research and evaluation
 
-## Local Development
+Original notebook (`pooled-equity-research.ipynb`) recorded 2024+ chronological out-of-sample tests:
 
-From inside `stock-app/`:
+| Test cohort | Rows | Model accuracy | Majority baseline | Brier loss |
+| --- | ---: | ---: | ---: | ---: |
+| Seen symbols | 2,968 | 50.0% | 51.38% | 0.25206 |
+| Unseen symbols (AAPL, RELIANCE.NS) | 1,484 | 49.8% | 51.68% | 0.25253 |
+
+The separately frozen chronological classifier was evaluated in an exploratory 2025–26 quarterly walk-forward calibration audit using 4,930 outcomes across ten stocks. The rolling regional sigmoid was selected/revised while reviewing this historical evidence.
+
+| Estimate | Overall Brier loss |
+| --- | ---: |
+| Raw score | 0.25097 |
+| Fixed historical-rate baseline | 0.25047 |
+| Rolling regional sigmoid | 0.25032 |
+
+| Market | Outcomes | Mean estimate | Actual up closes | Brier loss |
+| --- | ---: | ---: | ---: | ---: |
+| India | 2,450 | 50.31% | 48.61% | 0.25043 |
+| US | 2,480 | 54.96% | 52.26% | 0.25022 |
+
+A 20-session block-bootstrap confidence interval for the loss difference versus the fixed baseline includes zero (-0.00095 to +0.00061). The regional calibration reverses the ordering of the raw model margin, itself a warning about instability. 82.4% of calibrated historical estimates exceeded 50%, but only 50.4% of actual closes rose. Results describe these selected symbols and periods, not a live performance guarantee or proof of generalization.
+
+See [audit.json](model/audit.json) for full metrics by symbol, market, and year, [audit.py](audit.py) and [collect_audit.py](collect_audit.py) for the audit workflow, and [calibration.json](model/calibration.json) for the earlier calibration experiment.
+
+### Combined research rule
+
+The combined signal is different from the calibrated next-close estimate. It adds model (±30 points), trend (±25), momentum (±15), 14-session RSI (±10) and recent direct-match headline sentiment (±20), then rounds the total. Buy denotes a score of at least +30, Sell at most -30, and Hold everything in between. Multiple inputs use the same price history, and missing/stale news contributes zero. These weights are heuristic; no historical timestamped news validation, execution costs, spreads or slippage assessment is included. The full calculation is documented at `/model` in the UI and implemented in [signal.py](app/signal.py).
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `app/main.py` | FastAPI routes and templates |
+| `app/features.py`, `app/model.py`, `app/service.py` | Pooled-model feature pipeline, model loading and inference |
+| `app/chart.py`, `app/market_data.py`, `app/symbols.py` | Market data, ticker lookup and chart payload |
+| `app/news.py`, `app/sentiment.py` | Headline retrieval, sanitization and lexicon score |
+| `app/research.py`, `app/signal.py` | Regional calibration and heuristic combined rule |
+| `app/templates/`, `app/static/` | Responsive terminal, model audit page, interactions, light/dark themes and controllable motion |
+| `model/` | Two classifier artifacts, calibration metadata and bias audit |
+| `audit.py`, `collect_audit.py`, `train_calibration.py` | Evaluation and calibration workflow |
+| `tests/` | Feature/model parity, API/UI, chart, market data, news, audit and rule tests |
+| `pooled-equity-research.ipynb` | Original pooled classifier research |
+
+## Local development and testing
+
+From inside `stock-app/` (Python 3.11 or 3.12 recommended):
 
 ```bash
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000` in your browser.
-
-### Environment Variables
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `STOCK_APP_MODEL_PATH` | `stock-app/model/pooled_equity_model.json` | Override path to serialized XGBoost JSON model |
-| `STOCK_APP_MAX_STALENESS_DAYS` | `10` | Maximum allowed calendar days since latest completed bar |
-| `STOCK_APP_HISTORY_PERIOD` | `6mo` | History window passed to `yfinance.Ticker.history` |
-| `NEWS_PROVIDER` | unset (`unconfigured`) | Set `gdelt` to evaluate GDELT DOC 2.0 metadata (unverified live due to 1 req/5s rate-limit notice; enforces local 5s cooldown & TTL cache, with citation to `gdeltproject.org`) |
-
-### API Endpoints
-
-- `GET /` — Interactive research UI (supports optional `?symbol=AAPL` query parameter)
-- `POST /` — Form submission fallback (works without JavaScript)
-- `POST /api/predict` — JSON endpoint accepting `{"symbol": "AAPL"}`
-- `GET /api/provenance` — Model training provenance and 2024+ evaluation metrics
-- `GET /api/xagusd/status` — Spot `XAG/USD` availability, missing requirements, and provider options
-- `GET /health` — Health and model-loaded status check
-
-## Running Tests
-
-From inside `stock-app/`:
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The test suite covers:
-- Exact feature-order, calculation, and target parity against `pooled-equity-research.ipynb`
-- Strict no-lookahead verification across timezones (perturbing today's excluded bar leaves features, OHLC bars, and predictions unchanged)
-- Synthetic mocked OHLCV candlestick chart generation, split/dividend adjustments, close-only/missing-OHLC fallbacks, and keyboard-accessible terminal markup
-- Model loading, `feature_names_in_` verification, optional SHA-256 comparison if the original artifact is available, and missing/corrupt model error handling
-- Symbol validation, non-substitution rejections (`XAGUSD`, `=X`, `=F`, `^GSPC`, `-USD`), empty/missing/stale/insufficient-bar error handling, and missing-`yfinance` error handling
-- Spot `XAG/USD` unavailability/configuration checks (`test_xagusd.py`, documenting Yahoo `XAGUSD=X` 404, Stooq key requirement, CurrencyFreaks Open Rates personal/non-commercial limit, commercial API key plan requirement, and blended official-source/central-bank daily reference vs live spot distinction)
-- News policy & security checks (`test_news_sentiment.py`: unconfigured default, opt-in GDELT DOC 2.0 host/timeout/payload caps, 1-per-5s rate-limit cooldown & TTL cache, non-JSON throttling, XSS/URL sanitization, transparent headline sentiment & clause-bounded negation reversal, ambiguity/staleness, and tentative relevance)
-- FastAPI HTML + JSON routes, XSS escaping, and mandatory research disclaimer presence
+Tests cover completed-bar and feature parity, chart/adjustment behavior and OHLC fallbacks, model loading and provenance, ticker validation, unavailable/stale/insufficient history, optional legacy silver endpoints, news relevance and security, calibrated research and rules, and FastAPI HTML and JSON routes. Run the separate static launcher tests from the repository root with `node --test tests/launch.test.cjs`.
 
-## Render Deployment
+### Environment variables
 
-This directory includes both `render.yaml` and `Procfile` for [Render](https://render.com), configured with restricted-default Uvicorn (no `--proxy-headers` or `--forwarded-allow-ips="*"` trust, as templates use root-relative `/static/...` URLs):
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `STOCK_APP_MODEL_PATH` | `stock-app/model/pooled_equity_model.json` | Override raw pooled classifier path |
+| `STOCK_APP_MAX_STALENESS_DAYS` | `10` | Maximum calendar days since latest completed bar |
+| `STOCK_APP_HISTORY_PERIOD` | `6mo` | Requested Yahoo Finance history window |
+| `NEWS_PROVIDER` | unset (default equity headlines in the standalone app) | Set `gdelt` to evaluate the alternate GDELT DOC metadata provider |
 
-- **If deploying `stock-app/` as the repository root:** Render detects `render.yaml` directly (`pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/health`).
-- **If deploying this repository:** Use the root `render.yaml` Blueprint, or create a Python Web Service with **Root Directory** set to `stock-app`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, and Health Check Path `/health`.
+### API endpoints
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /` | Interactive terminal; optional `?symbol=AAPL` |
+| `POST /` | HTML form fallback |
+| `GET /api/symbols?q=NVDA` | Search supported equity symbols |
+| `GET /api/chart?symbol=NVDA` | Historical chart payload independent of inference and news |
+| `POST /api/predict` | JSON request `{"symbol":"AAPL"}`; raw model and calibrated estimate, combined signal, news and chart |
+| `GET /model` | Model & audit guide |
+| `GET /api/provenance` | Raw pooled model provenance and original test metrics |
+| `GET /api/calibration` | Chronological calibration/bias audit |
+| `GET /api/xagusd/status`, `GET /api/spot/silver` | Legacy standalone silver status and indicative quote |
+| `GET /health` | Shallow readiness and raw-model-loaded check |
+
+## Deployment
+
+This directory includes `render.yaml` and `Procfile` for Render. The root [Blueprint](../render.yaml) sets `rootDir: stock-app` on the free plan. For manual deployment, use:
+
+- Runtime: Python (Blueprint pins 3.11.9)
+- Root Directory: `stock-app`
+- Build Command: `pip install -r requirements.txt`
+- Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Health Check Path: `/health`
+
+If deploying the `stock-app/` directory itself as the repository root, use its own Blueprint instead. The default server does not grant unrestricted trust to forwarded proxy headers. GitHub Pages serves only the static overview and launch page; the app itself is on Render. The [launcher](https://breakingmach.github.io/StockLab/launch.html) waits for the free service to wake and is bounded to two minutes. It does not send continual keepalive requests.
 
 ## Limitations
 
-1. **No proven predictive edge:** Out-of-sample 2024+ accuracy was below naive majority baselines on both seen and unseen equities.
-2. **Uncalibrated scores:** Tree probabilities are uncalibrated and trained on only four equities (`MSFT`, `JPM`, `INFY.NS`, `HINDCOPPER.NS`).
-3. **In-sample bias on the 4 training symbols:** The deployed artifact was refit on all labeled rows of those 4 symbols through `2026-12-23`.
-4. **Next-session timing nuance:** Because today's incomplete bar is excluded, the score targets the session immediately after `latest_data_date`, which may already be in progress or finished depending on exchange timezone, trading hours, and holidays.
-5. **External data dependency:** Live fetching relies on Yahoo Finance availability via `yfinance`; data may be delayed, unavailable, or rate-limited.
-6. **Spot `XAG/USD` unavailable:** No verified live or continuous market-spot `XAG/USD` data source or trained silver model is configured (`SI=F`, `SLV`, and `pooled_equity_model.json` are never substituted). CurrencyFreaks Open Rates (`currencyfreaks.com/open-rates-api`) returns one blended official-source/central-bank daily reference rate per day strictly for personal and non-commercial projects (distinct from live or continuous market spot `XAG/USD`); commercial use requires a paid API key plan.
+- The original out-of-sample classifier trailed naive majority baselines; the later exploratory calibration does not establish statistically reliable improvement over a fixed historical rate. Combined research signal performance is unproven.
+- The raw pooled artifact was refit on all labeled training-symbol rows through 2026-12-23; its historical training-symbol scores may be in-sample. The separate chronological model must not be confused with that refitted artifact.
+- The next-session target refers to the session immediately following the latest completed bar, which may already be in progress or finished depending on exchange timezone and holidays.
+- Yahoo Finance historical prices and news coverage depend on upstream availability and may be delayed, rate-limited, incomplete or unavailable. No live quote guarantee or order execution.
+- News may arrive after the close; the signal is a contemporary heuristic rather than a historically validated model. No fees, spreads or slippage are assessed.

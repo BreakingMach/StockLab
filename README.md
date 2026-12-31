@@ -1,30 +1,43 @@
 # StockLab
 
-An experimental machine-learning workbench for studying **next-session stock direction** from historical adjusted daily prices.
+An experimental machine-learning terminal for studying **next-session equity direction** in US and Indian markets using XGBoost, FastAPI, and historical market data.
 
-StockLab combines a pooled XGBoost classifier with a FastAPI web interface, interactive price charts, feature inspection and optional headline sentiment. It is designed to make the research pipeline and its limitations visible, rather than to provide buy/sell signals.
+[**Launch StockLab**](https://breakingmach.github.io/StockLab/launch.html) · [Project overview](https://breakingmach.github.io/StockLab/) · [Model & audit](https://stocklab-qf07.onrender.com/model)
 
-[**Launch StockLab**](https://breakingmach.github.io/StockLab/launch.html) · [Project overview](https://breakingmach.github.io/StockLab/)
+The hosted app uses Render's free tier and may take about a minute to wake after inactivity. Use the launch link above: it checks server readiness and opens the terminal only after the model is loaded. The launcher stops checking after two minutes and offers a manual retry; it does not keep the service running in the background.
 
-The hosted app uses Render's free tier and may take about a minute to wake after inactivity. Use the launch link above: it checks the server's readiness and opens the terminal only after the model is loaded. The launcher stops checking after two minutes and offers a manual retry; it does not keep the service running in the background.
+## Features
 
-## What it does
+- Search supported US, NSE and BSE equity tickers (for example, `NVDA`, `INFY.NS`, and `TCS.BO`).
+- Explore historical adjusted daily candlesticks, closing prices, moving averages and volume. The chart has a dedicated API and loads independently of model inference and headlines.
+- Inspect Market Pulse: 20-session closing range, five-session return, daily volatility and relative volume.
+- Compare the raw pooled XGBoost score with a separate chronologically trained and regionally calibrated model estimate.
+- Review an experimental Buy / Hold / Sell rule combining model score, trend, momentum, RSI and recent relevant headline sentiment. The rule is **not** a validated trading strategy or a probability.
+- Inspect the six model features, provenance, historical calibration and bias by market and ticker.
+- Use the responsive terminal with light/dark themes and controllable background motion.
 
-- Loads completed daily adjusted prices for supported Yahoo Finance equity tickers.
-- Computes six price and volatility features, then scores the next-session direction.
-- Displays historical price charts, research scores and model provenance.
-- Optionally displays news and transparent lexicon-based sentiment separately from the classifier.
+Historical bars come from Yahoo Finance via `yfinance`, with incomplete current-day bars excluded. Ticker and headline coverage depend on the upstream providers; no real-time quote or order execution is offered.
 
 ## Research results
 
-Recorded chronological out-of-sample evaluation:
+The original notebook's recorded chronological out-of-sample evaluation:
 
 | Test set | Model accuracy | Majority baseline |
 | --- | ---: | ---: |
 | Seen equities (2,968 rows) | 50.0% | 51.38% |
 | Unseen equities (1,484 rows) | 49.8% | 51.68% |
 
-The model did not beat the majority baseline. Scores are uncalibrated, not forecasts of price or guaranteed returns. The app is for education and research only, **not trading advice**.
+The separate 2025–26 exploratory quarterly walk-forward audit evaluates **4,930 outcomes across 10 stocks**:
+
+| Estimate | Brier loss (lower is better) |
+| --- | ---: |
+| Raw frozen classifier | 0.25097 |
+| Fixed historical-rate baseline | 0.25047 |
+| Rolling regional sigmoid | 0.25032 |
+
+See the [audit artifact](stock-app/model/audit.json), [model and signal guide](https://stocklab-qf07.onrender.com/model) and [technical documentation](stock-app/README.md) for the distinction between the models and the calibration methodology. The block-bootstrap confidence interval for improvement versus the fixed rate includes zero; the calibrated estimate remains biased upward, and the combined rule has not been historically validated.
+
+**The results do not establish a predictive or trading edge. StockLab is for education and research only, not investment or trading advice.**
 
 ## Run locally
 
@@ -46,14 +59,15 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Live history requires internet access.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Historical market-data and headline requests require internet access.
 
 ## Project files
 
 - [Application and technical documentation](stock-app/README.md)
 - [Research notebook](stock-app/pooled-equity-research.ipynb)
-- [Model artifact](stock-app/model/pooled_equity_model.json)
-- [Tests](stock-app/tests)
+- [Model artifacts and audit](stock-app/model/)
+- [Backend and frontend](stock-app/app/)
+- [Tests](stock-app/tests/)
 
 Run tests from `stock-app/`:
 
