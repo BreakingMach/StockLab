@@ -80,3 +80,18 @@ def test_public_notebook_contains_no_execution_or_auth_metadata():
     assert len(nb["cells"]) == 3
     assert all(c["execution_count"] is None and c["outputs"] == [] for c in nb["cells"] if c["cell_type"]=="code")
     assert "price_features" in "".join(nb["cells"][1]["source"])
+
+
+def test_valid_input_matches_the_actual_kaggle_feature_function():
+    import ast
+    from pathlib import Path
+    nb = json.loads((Path(__file__).resolve().parents[1]/"stocklab-price-v3.ipynb").read_text())
+    source = "".join(nb["cells"][1]["source"])
+    parsed = ast.parse(source)
+    definition = next(n for n in parsed.body if isinstance(n, ast.FunctionDef) and n.name=="price_features")
+    env={"pd":pd, "np":np}
+    exec(compile(ast.Module(body=[definition], type_ignores=[]), "<kaggle feature function>", "exec"),env)
+    data,_ = _build_recent_frame(350, include_today=False)
+    exact = env["price_features"](data,"US")[list(PRICE_FEATURES)].to_numpy()
+    active = build_price_features(data,"US")[list(PRICE_FEATURES)].to_numpy()
+    np.testing.assert_allclose(exact,active,rtol=1e-10,atol=1e-12,equal_nan=True)

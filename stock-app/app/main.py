@@ -26,7 +26,7 @@ from app.config import (
 )
 from app.errors import AppError
 from app.market_data import HistoryFetcher, YFinanceHistoryFetcher
-from app.price_forecast import PriceForecastModel, PRICE_FEATURES, PRICE_MODEL_PATH, HISTORY_PERIOD
+from app.price_forecast import PriceForecastModel, PRICE_FEATURES, PRICE_MODEL_PATH, HISTORY_PERIOD, PRICE_MODEL_NOTICE
 from app.model import DirectionModel
 from app.news import NewsFetcher, NewsService
 from app.service import PredictionResult, PredictionService
@@ -155,14 +155,16 @@ def create_app(
         return {
             "status": "ok",
             "model_loaded": True,
-            "model_file": loaded_model.model_path.name,
+            "model_file": PRICE_MODEL_PATH.name,
             "active_model": "StockLab V3 Ridge",
+            "legacy_model_file": loaded_model.model_path.name,
             "price_model_file": PRICE_MODEL_PATH.name,
             "price_model_loaded": True,
             "price_features_in_order": list(PRICE_FEATURES),
-            "features_in_order": list(FEATURE_COLUMNS),
-            "disclaimer": DISCLAIMER_SCORE_LABEL,
-            "generalization_warning": GENERALIZATION_WARNING,
+            "features_in_order": list(PRICE_FEATURES),
+            "legacy_features_in_order": list(FEATURE_COLUMNS),
+            "disclaimer": PRICE_MODEL_NOTICE,
+            "generalization_warning": "V3 test did not demonstrate a statistically reliable predictive edge.",
         }
 
     @app.get("/api/provenance")
@@ -231,11 +233,12 @@ def create_app(
         except AppError as exc:
             return JSONResponse(status_code=exc.status_code,
                                 content={"error": {"code": exc.code, "message": exc.message}})
-        payload = {"symbol": ticker, "forecast": None, "forecast_error": None, "news": None}
+        payload = {"symbol": ticker, "forecast_status": "unavailable", "forecast": None, "forecast_error": None, "news": None}
         try:
             history = resolved_fetcher.fetch_daily_history(ticker, period=HISTORY_PERIOD)
             payload["forecast"] = price_model.predict(
                 history, ticker, max_staleness_days=service.max_staleness_days)
+            payload["forecast_status"] = "ok"
         except AppError as exc:
             payload["forecast_error"] = {"code": exc.code, "message": exc.message}
         try:
@@ -314,11 +317,14 @@ def create_app(
         status_code = 200
 
         try:
-            res = service.predict(symbol)
-            context["symbol"] = res.symbol
-            context["result"] = _result_payload_for_view(res)
-            v3 = api_price_forecast(res.symbol)
-            if isinstance(v3, dict): context["price_result"] = v3
+            ticker = validate_equity_symbol(symbol)
+            context["symbol"] = ticker
+            v3 = api_price_forecast(ticker)
+            if isinstance(v3, dict):
+                context["price_result"] = v3
+            snapshot = api_chart(ticker)
+            if isinstance(snapshot, dict):
+                context["chart_preview"] = snapshot
         except AppError as exc:
             context["error"] = {
                 "code": exc.code,

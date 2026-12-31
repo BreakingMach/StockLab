@@ -37,7 +37,7 @@ def market_for_symbol(symbol: str) -> str:
 
 def build_price_features(prices: pd.DataFrame, market: str) -> pd.DataFrame:
     required = {"Close", "High", "Low", "Volume"}
-    if not required.issubset(prices.columns):
+    if prices.columns.has_duplicates or not required.issubset(prices.columns):
         raise InsufficientDataError("V3 needs adjusted closes, highs, lows and volume, plus 253 completed sessions.")
     c = pd.to_numeric(prices.Close, errors="coerce").where(lambda x: x > 0)
     v = pd.to_numeric(prices.Volume, errors="coerce").where(lambda x: x > 0)
@@ -61,7 +61,9 @@ def build_price_features(prices: pd.DataFrame, market: str) -> pd.DataFrame:
 class PriceForecastModel:
     def __init__(self, path: Path = PRICE_MODEL_PATH):
         self.artifact = json.loads(path.read_text(encoding="utf-8"))
-        if tuple(self.artifact["feature_names"]) != PRICE_FEATURES:
+        if (tuple(self.artifact["feature_names"]) != PRICE_FEATURES
+                or tuple(self.artifact["report"]["features"]) != PRICE_FEATURES
+                or self.artifact["report"]["selected"] != "ridge"):
             raise ValueError("Unexpected V3 feature order")
         self.mean = np.array(self.artifact["scaler_mean"], dtype=float)
         self.scale = np.array(self.artifact["scaler_scale"], dtype=float)

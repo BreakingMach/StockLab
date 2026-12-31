@@ -662,76 +662,6 @@
     catch (error) { console.error("Headline rendering failed", error); }
   }
 
-  function renderResult(data) {
-    renderPulse(data);
-    const parsedUp = Number.parseFloat(data.up_percent);
-    const clampedUpWidth = Number.isFinite(parsedUp)
-      ? Math.max(0, Math.min(100, parsedUp)).toFixed(1) + "%"
-      : "50.0%";
-
-    const featRowsHtml = (data.features || [])
-      .map(function (feat, idx) {
-        return (
-          "<tr>" +
-          '<td class="mono tabular">' + (idx + 1) + "</td>" +
-          '<td><span class="feat-name mono">' + escapeHtml(feat.name) + '</span><span class="feat-label">' + escapeHtml(feat.label) + " · <code>" + escapeHtml(feat.formula) + "</code></span></td>" +
-          '<td class="mono tabular num-col">' + escapeHtml(feat.formatted) + "</td>" +
-          "</tr>"
-        );
-      })
-      .join("");
-
-    resultSection.innerHTML =
-      '<details><summary>Original uncalibrated model and features</summary>' +
-      '<div class="score-panel-top">' +
-      '<h2 id="score-panel-heading">Experimental Next-Session Score</h2>' +
-      '<span class="badge badge-caution">Uncalibrated · Not Trading Advice</span></div>' +
-      '<p class="score-target">XGBoost · Uncalibrated model probabilities<br>Next-session adjusted close return &gt; 0</p>' +
-      '<div class="score-grid">' +
-      '<div class="score-metric score-up"><span class="score-label">Higher close</span><strong class="score-value tabular">' + escapeHtml(data.up_percent) + "</strong></div>" +
-      '<div class="score-metric score-down"><span class="score-label">Unchanged or lower</span><strong class="score-value tabular">' + escapeHtml(data.down_or_flat_percent) + "</strong></div></div>" +
-      '<div class="split-bar" role="img" aria-label="Uncalibrated up score ' + escapeHtml(data.up_percent) + " versus unchanged or lower score " + escapeHtml(data.down_or_flat_percent) + '"><div class="split-bar-up" style="width: ' + clampedUpWidth + '"></div></div>' +
-      '<p class="session-caveat">' + escapeHtml(data.next_session_note) + "</p>" +
-      '<p class="result-subnote">' + escapeHtml(data.symbol_cohort_note) + "</p>" +
-      '<p class="disclaimer-inline"><strong>Not trading advice:</strong> ' + escapeHtml(data.score_disclaimer) + "</p>" +
-      '<div class="features-block"><h3>Exact 6 Model Features (Latest Completed Bar)</h3>' +
-      '<div class="table-scroll"><table class="features-table"><thead><tr>' +
-      '<th scope="col">#</th><th scope="col">Feature</th><th scope="col" class="num-col">Value</th>' +
-      "</tr></thead><tbody>" + featRowsHtml + "</tbody></table></div></div></details>";
-
-    resultSection.classList.remove("is-hidden");
-    const forecast = document.getElementById("forecast");
-    forecast.classList.toggle("is-hidden", !data.calibrated);
-    if (data.calibrated) {
-      document.getElementById("forecast-symbol").textContent = data.symbol;
-      document.getElementById("bias-note").textContent = data.calibrated.bias_note;
-      document.getElementById("cal-up").textContent = data.calibrated.up_label;
-      document.getElementById("cal-down").textContent = data.calibrated.flat_or_down_label;
-    }
-    const box = document.getElementById("decision");
-    const signal = data.signal;
-    if (signal && data.calibrated) {
-      box.dataset.side = signal.label;
-      const fields = {
-        symbol:data.symbol, label:signal.label,
-        score:(signal.score >= 0 ? "+" : "") + signal.score + " / 100",
-        prob:data.calibrated.up_label + " higher", flat:data.calibrated.flat_or_down_label + " flat or lower",
-        date:"After " + data.latest_data_date, inputs:Number.isFinite(signal.rsi14) ? "RSI 14 · " + signal.rsi14.toFixed(1) : "Unavailable",
-        ma:signal.inputs.split("·")[0],tone:data.news?.overall_tone || "Unavailable",news:signal.news.replace(/^1 headlines/, "1 headline")
-      };
-      for (const [key,value] of Object.entries(fields)) document.getElementById("sig-"+key).textContent = value;
-      box.classList.remove("is-hidden");
-    }
-    try {
-      renderNewsPanel(data.news);
-    } catch (error) {
-      console.error("Headline rendering failed", error);
-      newsPanel.textContent = "Headlines temporarily unavailable.";
-      newsPanel.classList.remove("is-hidden");
-    }
-    labelTables();
-  }
-
   function renderNewsPanel(nw) {
     if (!nw) {
       newsPanel.classList.add("is-hidden");
@@ -800,14 +730,14 @@
         '<div class="meter-pos" style="width:' + posW + '%"></div>' +
         '<div class="meter-neu" style="width:' + neuW + '%"></div>' +
         '<div class="meter-neg" style="width:' + negW + '%"></div></div>' +
-        '<p class="tentative-relevance-note"><strong>Tentative Directional Relevance:</strong> ' + escapeHtml(nw.tentative_relevance_note) + "</p>" +
+        '<p class="tentative-relevance-note"><strong>Tentative Directional Relevance:</strong> ' + escapeHtml(nw.tentative_relevance_note) + " V3 news context is not a numerical forecasting input." + "</p>" +
         '<p class="sentiment-method-note"><strong>Method:</strong> ' + escapeHtml(nw.method_description) + "</p>" +
         '<p class="sentiment-method-note"><strong>Attribution:</strong> ' + escapeHtml(nw.citation_text || "") +
         ' </p></div>' +
         '<ul class="news-list">' + listHtml + "</ul>";
     } else {
       bodyHtml =
-        '<p class="tentative-relevance-note">' + escapeHtml(nw.tentative_relevance_note) + "</p>" +
+        '<p class="tentative-relevance-note">' + escapeHtml(nw.tentative_relevance_note) + " V3 news context is not a numerical forecasting input." + "</p>" +
         '<p class="sentiment-method-note"><strong>Method:</strong> ' + escapeHtml(nw.method_description) + "</p>";
     }
 

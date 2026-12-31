@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>StockLab · Equity research</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/studio.css" />
+  <link rel="stylesheet" href="/static/studio.css?v=3.0.0" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -502,13 +502,13 @@
       </section>
 
       {% endwith %}
+      {% set nw = price_result.news if price_result else (result.news if result else none) %}
       <section
         id="news-panel"
         aria-labelledby="news-heading"
-        class="panel news-panel {% if not result %}is-hidden{% endif %}"
+        class="panel news-panel {% if not nw %}is-hidden{% endif %}"
       >
-        {% if result and result.news %}
-          {% set nw = result.news %}
+        {% if nw %}
           <div class="news-header">
             <div class="news-title-group">
               <h2 id="news-heading">Symbol News &amp; Headline Sentiment</h2>
@@ -545,7 +545,7 @@
               </div>
 
               <p class="tentative-relevance-note">
-                <strong>Tentative Directional Relevance:</strong> {{ nw.tentative_relevance_note }}
+                <strong>Tentative Directional Relevance:</strong> {{ nw.tentative_relevance_note }} V3 news context is not a numerical forecasting input.
               </p>
               <p class="sentiment-method-note">
                 <strong>Method:</strong> {{ nw.method_description }}
@@ -592,7 +592,7 @@
               {% endfor %}
             </ul>
           {% else %}
-            <p class="tentative-relevance-note">{{ nw.tentative_relevance_note }}</p>
+            <p class="tentative-relevance-note">{{ nw.tentative_relevance_note }} V3 news context is not a numerical forecasting input.</p>
             <p class="sentiment-method-note"><strong>Method:</strong> {{ nw.method_description }}</p>
           {% endif %}
         {% endif %}
@@ -706,6 +706,6 @@
   {% if result and result.chart %}
     <script id="initial-chart-payload" type="application/json">{{ result | tojson }}</script>
   {% endif %}
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=3.0.0" defer></script>
 </body>
 </html>

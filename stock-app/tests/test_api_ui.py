@@ -125,7 +125,9 @@ def test_health_and_provenance_endpoints() -> None:
     h_body = health.json()
     assert h_body["status"] == "ok"
     assert h_body["model_loaded"] is True
-    assert h_body["features_in_order"] == list(FEATURE_COLUMNS)
+    assert h_body["active_model"] == "StockLab V3 Ridge"
+    assert h_body["model_file"] == "price_v3.json"
+    assert h_body["legacy_features_in_order"] == list(FEATURE_COLUMNS)
 
     prov = client.get("/api/provenance")
     assert prov.status_code == 200
@@ -151,7 +153,7 @@ def test_index_renders_disclaimers_accessibility_and_static_assets() -> None:
     assert "49.8% vs 51.68%" in html
     assert "XAGUSD" in html
     assert 'href="/static/styles.css"' in html
-    assert 'src="/static/app.js"' in html
+    assert 'src="/static/app.js?v=3.0.0"' in html
     assert "http://testserver/static/" not in html
 
     css = client.get("/static/styles.css")
@@ -203,9 +205,9 @@ def test_ssr_post_form_and_query_string_and_xss_escaping() -> None:
     res_post = client.post("/", data={"symbol": "MSFT"})
     assert res_post.status_code == 200
     assert "MSFT" in res_post.text
-    assert "Experimental Next-Session Score" in res_post.text
-    assert "Uncalibrated · Not Trading Advice" in res_post.text
-    assert "Next-session adjusted close return &gt; 0" in res_post.text
+    assert "Forecast unavailable" in res_post.text  # This fixture has fewer than 253 bars.
+    assert "V3 · MSFT" in res_post.text
+    assert "Not Trading Advice" in res_post.text
     assert "Symbol News &amp; Headline Sentiment" in res_post.text
     assert "Tentative Directional Relevance" in res_post.text
     assert "<svg" in res_post.text
