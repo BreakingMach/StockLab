@@ -6,11 +6,12 @@
 
 ### Active V3 API and model
 
-The current terminal uses the redesigned responsive dark/light dashboard. The forecast, charts and news are independently requested; detailed research disclosures and feature breakdowns live on `/model`. See [MODEL.md](MODEL.md) for the exchange-calendar implementation and 962-observation challenger benchmark. V3 remains active because no challenger established a reliable edge.
+The current terminal uses a responsive dark/light dashboard with exchange-labelled, keyboard-accessible company and ticker search; candlestick/line charts; 1-, 3- and 6-month ranges; distinct moving-average overlays; and an estimate-range graphic. Forecast, chart and news requests are independent and individually retryable on failure. Ticker, chart range, type and indicator settings are preserved in the browser tab across dashboard/audit navigation. The `/model?symbol=...` page displays feature contributions when a valid estimate exists, together with historical benchmarks, disclosures and collapsible archived research. See [MODEL.md](MODEL.md) for the exchange-calendar implementation and 962-observation challenger benchmark. V3 remains active because no challenger established a reliable edge.
 
 - `GET /api/price-forecast?symbol=AAPL` returns the experimental estimated next adjusted close, model range, no-change baseline and range, MA 5/20/50/200, previous 252-session performance and sorted feature contributions. News is included by default for API compatibility; the dashboard sets `include_news=false` and independently calls `/api/news`.
 - `GET /api/price-model` returns recorded model provenance, evaluation gates and feature order.
-- `GET /api/chart` is independent of forecast eligibility; it omits invalid closes/candles without imputation and labels the last valid date and data-quality issue. V3 requires 253 valid completed sessions from a two-year request and withholds predictions on invalid latest inputs.
+- `GET /api/chart` is independent of forecast eligibility; it omits invalid closes/candles without imputation (apart from the explicitly verified final-session exchange fallback below) and labels the last valid date and data-quality issue. V3 requires 253 valid completed sessions from a two-year request and withholds predictions on invalid latest inputs.
+- Chart and forecast responses expose `source`, `fetched_at`, `expected_session` and `latest_data_date` when available. The forecast returns `forecast_status` and `forecast_error` if a valid estimate cannot be produced. `refresh=true` on chart, forecast or news requests asks for a fresh snapshot subject to provider throttling; the dashboard retains successful panels on independent failures.
 - `model/price_v3.json` contains the exact scaler mean/scale, Ridge coefficients, intercept and calibrated range factors extracted from the tested Kaggle artifact. `app/price_forecast.py` uses the frozen numeric calculation directly; it does not load a pickle.
 - `stocklab-price-v3.ipynb` reproduces the V3 experiment and live input diagnostics. It retains the non-promotion gate and does not claim an edge; the web dashboard exposes the candidate transparently for research. `POST /api/predict` and its original artifacts remain available as **legacy direction research**, not the active forecast.
 
@@ -22,7 +23,7 @@ The current terminal uses the redesigned responsive dark/light dashboard. The fo
 
 ## Architecture and model contract
 
-FastAPI serves the Jinja2 terminal and JSON APIs. The browser independently requests `/api/chart`, `/api/price-forecast?include_news=false` and `/api/news`, so a failure in one source does not block the others. Daily snapshots expire at the next minute boundary. The legacy `/api/predict` endpoint remains callable and loads XGBoost only on first use. The chart uses browser-rendered SVG candles and volume, with close-only fallback for unavailable OHLC prices.
+FastAPI serves the Jinja2 terminal and JSON APIs. The browser independently requests `/api/chart`, `/api/price-forecast?include_news=false` and `/api/news`, so a failure in one source does not block the others. Daily snapshots expire at the next minute boundary. When Yahoo provides an incomplete latest Indian closing bar, a matching official final NSE/BSE session record may be used only after the exchange, date, quote, prior adjusted close and corporate-action checks pass. Older adjusted history is never patched. A failed verification leaves the forecast unavailable while valid historical data can remain visible. See [exchange verification](MODEL.md#exchange-verification). The legacy `/api/predict` endpoint remains callable and loads XGBoost only on first use. The chart uses browser-rendered SVG candles and volume, with close-only fallback for unavailable OHLC prices.
 
 V3 is the active price estimator. The following two legacy direction-model artifacts have distinct archival and compatibility roles:
 
@@ -48,7 +49,7 @@ Both use the same documented feature pipeline:
 
 US, NSE and BSE equity tickers are accepted; data coverage varies by provider. Examples: AAPL, MSFT, NVDA, INFY.NS, RELIANCE.NS, TCS.BO, BRK-B. Symbol search and exchange selectors are available. Non-equity tickers including FX, futures, market indices and crypto are explicitly rejected. The app never silently substitutes instruments.
 
-The standalone app defaults to Yahoo Finance equity headlines, with Google News India for .NS/.BO symbols and a company-search fallback when Yahoo coverage is sparse. News is sanitized, deduplicated, filtered for relevance, and scored through a transparent headline lexicon; stale or missing coverage is not treated as reliable sentiment. `NEWS_PROVIDER=gdelt` enables the alternate GDELT metadata provider for evaluation, subject to its local cooldown and cache. Headline data is not an input to either XGBoost classifier.
+The standalone app defaults to Yahoo Finance equity headlines, with Google News India for .NS/.BO symbols and a company-search fallback when Yahoo coverage is sparse. News is sanitized, deduplicated, filtered for relevance, ordered by publication time, and scored through a transparent headline lexicon; stale or missing coverage is not treated as reliable sentiment. `NEWS_PROVIDER=gdelt` enables the alternate GDELT metadata provider for evaluation, subject to its local cooldown and cache. Headline data is not an input to either XGBoost classifier.
 
 The former silver widget is no longer part of the terminal; Market Pulse instead shows the selected equity's 20-session closing range, five-session return, daily volatility and recent relative trading volume. Standalone legacy silver status/indicative quote APIs remain, distinct from equity research. They do not substitute a proxy equity, ETF or futures contract for spot silver and do not imply a silver model.
 
@@ -115,7 +116,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Tests cover completed-bar and feature parity, chart/adjustment behavior and OHLC fallbacks, model loading and provenance, ticker validation, unavailable/stale/insufficient history, optional legacy silver endpoints, news relevance and security, calibrated research and rules, and FastAPI HTML and JSON routes. Run the separate static launcher tests from the repository root with `node --test tests/launch.test.cjs`.
+Tests cover completed-bar and feature parity, chart/adjustment behavior and OHLC fallbacks, model loading and provenance, ticker validation, unavailable/stale/insufficient history, optional legacy silver endpoints, news relevance and security, calibrated research and rules, and FastAPI HTML and JSON routes. The dashboard refinement release recorded 137 passing automated tests and both-theme responsive checks at six viewport widths. See [browser regression checks](MODEL.md#browser-regression-checks) for failure simulations, screenshot generation, and live-terminal validation. Run the separate static launcher tests from the repository root with `node --test tests/launch.test.cjs`.
 
 ### Environment variables
 
@@ -139,11 +140,11 @@ Tests cover completed-bar and feature parity, chart/adjustment behavior and OHLC
 | `GET /api/price-forecast?symbol=AAPL&include_news=false` | Active V3 price estimate, baseline, range and feature details |
 | `GET /api/price-model` | Active V3 provenance and model evidence |
 | `POST /api/predict` | JSON request `{"symbol":"AAPL"}`; raw model and calibrated estimate, combined signal, news and chart |
-| `GET /model` | Model & audit guide |
+| `GET /model?symbol=AAPL` | Model & audit guide with ticker-specific breakdown when available |
 | `GET /api/provenance` | Raw pooled model provenance and original test metrics |
 | `GET /api/calibration` | Chronological calibration/bias audit |
 | `GET /api/xagusd/status`, `GET /api/spot/silver` | Legacy standalone silver status and indicative quote |
-| `GET /health` | V3 readiness and model metadata; legacy model need not be loaded |
+| `GET /health` | Shallow V3 readiness and model metadata; legacy model need not be loaded; does not check upstream ticker availability |
 
 ## Deployment
 

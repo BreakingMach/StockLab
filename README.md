@@ -16,13 +16,15 @@ StockLab brings together historical market data, technical indicators, experimen
 
 ## Dashboard
 
-Search by company or ticker, then use the arrow keys and Enter to select a listing. Chart settings stay in the current browser tab when visiting the audit page. The forecast range shows the previous close and estimated close. The five newest company headlines appear first. Each panel has its own retry control.
+Search by company or ticker with exchange-labelled autocomplete and keyboard navigation. Choose a 1-, 3- or 6-month chart, switch between candles and line, and toggle moving averages or volume. The selected ticker and chart settings are preserved when returning from the research audit in the same browser tab.
 
-When the final Indian bar has a missing close, StockLab checks the matching NSE or BSE final report against the provider metadata. Unverified inputs block forecasting. See [market data safeguards and browser checks](stock-app/MODEL.md#exchange-verification).
+The compact next-close estimate displays the previous close, estimated close, nominal 80% range and target trading session. Market Pulse summarizes price and volume behaviour. The five newest relevant headlines appear first with expandable results, timestamps and sentiment badges. Chart, forecast and news errors have independent retry controls.
+
+When Yahoo Finance returns a missing latest close for an Indian equity, StockLab can use a matching official NSE/BSE final-session OHLCV record only after checking the provider quote, previous adjusted close and corporate-action safeguards. The dashboard shows the data source, latest valid session, check time and delayed-data status. Unverified inputs block forecasts, but historical charts and news remain available independently. See [market data safeguards and browser checks](stock-app/MODEL.md#exchange-verification).
 
 ![StockLab desktop dashboard](stock-app/terminal-1440.jpg)
 
-[View mobile redesign preview](stock-app/terminal-390.jpg) · [Open the latest live dashboard](https://stocklab-qf07.onrender.com/)
+[View mobile dashboard](stock-app/terminal-390.jpg) · [Open the latest live dashboard](https://stocklab-qf07.onrender.com/)
 
 ## Features
 
@@ -30,9 +32,9 @@ When the final Indian bar has a missing close, StockLab checks the matching NSE 
 - **Interactive charts:** daily adjusted candlesticks or line chart, 1-, 3- and 6-month views, moving averages, volume, crosshair and keyboard-accessible inspection.
 - **Experimental price forecast:** V3 standardized Ridge regression, previous-close reference, estimated move, calibrated nominal 80% prediction range and trailing 252-session performance.
 - **Market Pulse:** closing range position, momentum, daily volatility and relative volume.
-- **Company news:** relevant headlines, publication timestamps and transparent sentiment scoring. Sentiment is contextual; it does not numerically alter V3.
-- **Reliable data handling:** exchange-session calendars, independent chart/news/forecast requests, invalid-price detection and optional server-side Tiingo fallback for eligible US stocks.
-- **Professional interface:** dark/light themes, custom logo, responsive layouts, subtle interaction animations and reduced-motion support. Research methodology and limitations have their own dedicated audit page.
+- **Company news:** chronological, relevant headlines, source attribution, publication timestamps and transparent sentiment badges. Sentiment is contextual; it does not numerically alter V3.
+- **Data safeguards:** exchange-session calendars, source/freshness indicators, independently retryable chart/news/forecast requests, verified NSE/BSE latest-bar fallback and optional server-side Tiingo fallback for eligible US stocks.
+- **Professional interface:** dark/light themes, custom logo, responsive layouts, subtle interaction animations and reduced-motion support. Research methodology, feature contributions when an estimate is available, benchmark comparisons and archived research have their own dedicated audit page.
 
 ## Model & validation
 
@@ -70,7 +72,7 @@ Four expanding training windows produced 962 paired test observations across NVD
 | --- | --- |
 | Backend | Python, FastAPI, Jinja2 and JSON APIs |
 | ML & research | scikit-learn, NumPy, pandas, Ridge, XGBoost (legacy and research) |
-| Market data | Yahoo Finance / yfinance, optional Tiingo fallback for eligible US equities |
+| Market data | Yahoo Finance / yfinance, verified NSE/BSE final-session fallback for eligible Indian bars, optional Tiingo fallback for eligible US equities |
 | Session timing | pandas-market-calendars and Indian closure overlay |
 | News | Yahoo Finance and Google News India; headline lexicon sentiment |
 | Frontend | Responsive HTML, CSS, JavaScript and SVG charts |
@@ -107,7 +109,9 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The redesigned terminal was verified with 105 automated tests and responsive browser checks at 320–1440px. For reproduction, refer to the current suite in [stock-app/tests](stock-app/tests/).
+The dashboard refinement release ([`ba919ec`](https://github.com/BreakingMach/StockLab/commit/ba919ecb4ab1868b1db1958d7d14b8058218d47b)) passed 137 automated tests and browser checks at 320, 375, 390, 768, 1024 and 1440px in both themes. The browser failure suite exercises independent retries and state-preserving navigation. See [stock-app/tests](stock-app/tests/) and [browser regression commands](stock-app/MODEL.md#browser-regression-checks).
+
+In a fresh live review on 2 January 2027 (IST), AAPL displayed its 31 December completed bar and next-session forecast. TCS.BO recovered its 1 January bar via the labelled BSE final-session fallback. INFY.NS and RELIANCE.NS displayed their last valid historical bars and news, but correctly withheld estimates because the latest adjusted inputs could not be verified. These are point-in-time availability checks, not a guarantee of provider coverage.
 
 ## Project files
 
@@ -121,7 +125,7 @@ The redesigned terminal was verified with 105 automated tests and responsive bro
 
 ## Deployment & limitations
 
-The live FastAPI service runs on [Render](https://stocklab-qf07.onrender.com/); check [health](https://stocklab-qf07.onrender.com/health). GitHub Pages serves a static project overview and [cold-start-aware launcher](https://breakingmach.github.io/StockLab/launch.html), not the backend. Render's free service may take about a minute to wake; the launcher waits up to two minutes and offers a manual retry.
+The live FastAPI service runs on [Render](https://stocklab-qf07.onrender.com/); check [health](https://stocklab-qf07.onrender.com/health) for application/model readiness, not for per-ticker provider availability. GitHub Pages serves a static project overview and [cold-start-aware launcher](https://breakingmach.github.io/StockLab/launch.html), not the backend. Render's free service may take about a minute to wake; the launcher waits up to two minutes and offers a manual retry.
 
 - Provider coverage varies. If a completed session's price is unavailable or invalid, the forecast is withheld rather than fabricated, while the valid historical chart and news can still load.
 - Calendar exceptions and corporate-action adjustments may require independent verification. No real-time quote or order execution is offered.
