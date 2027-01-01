@@ -650,7 +650,7 @@ class NewsService:
         )
 
     def get_symbol_news(
-        self, symbol: str, *, now_utc: datetime | None = None
+        self, symbol: str, *, now_utc: datetime | None = None, refresh: bool = False
     ) -> NewsPanelResult:
         """Fetch and analyze headlines with TTL caching and non-blocking 5s throttling."""
         ambiguous = is_ambiguous_symbol(symbol)
@@ -675,7 +675,7 @@ class NewsService:
 
         now_mono = self._monotonic()
         with self._lock:
-            cached = self._cache.get(symbol)
+            cached = None if refresh else self._cache.get(symbol)
             if cached is not None:
                 cached_at, cached_res = cached
                 if (now_mono - cached_at) <= self.cache_ttl_seconds:

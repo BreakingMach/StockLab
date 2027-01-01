@@ -89,7 +89,7 @@ def create_app(
     resolved_settings = settings or get_settings()
     loaded_model = model or LazyDirection(resolved_settings.model_path)
     price_model = PriceForecastModel()
-    from functools import lru_cache
+    from collections import OrderedDict
     from time import monotonic
     from threading import Lock
     cache_locks = [Lock() for _ in range(32)]
@@ -99,15 +99,39 @@ def create_app(
 
     class CachedHistory(YFinanceHistoryFetcher):
         # Chart and forecast share one short-lived upstream snapshot.
-        @lru_cache(maxsize=32)
-        def snapshot(self, symbol, period, minute):
-            return super().fetch_daily_history(symbol, period=period)
+        def __init__(self):
+            self.cache = OrderedDict()
+            self.lock = Lock()
 
-        def fetch_daily_history(self, symbol, *, period):
-            with cache_locks[hash((symbol,period)) % len(cache_locks)]:
-                return self.snapshot(symbol, period, int(monotonic() // 60)).copy()
+        def fetch_daily_history(self, symbol, *, period, refresh=False):
+            key = symbol, period
+            requested = monotonic()
+            with cache_locks[hash(key) % len(cache_locks)]:
+                with self.lock:
+                    saved, frame = self.cache.get(key, (0, None))
+                if frame is not None and frame.attrs.get("latest"):
+                    from .sessions import sessions
+                    from datetime import datetime, timezone
+                    latest, _ = sessions(symbol, datetime.now(timezone.utc))
+                    if str(latest) != frame.attrs["latest"]:
+                        frame = None
+                if (frame is None or monotonic() - saved >= 60
+                        or (refresh and requested >= saved)):
+                    frame = super().fetch_daily_history(symbol, period=period)
+                    with self.lock:
+                        self.cache[key] = monotonic(), frame
+                        self.cache.move_to_end(key)
+                        if len(self.cache) > 32:
+                            self.cache.popitem(last=False)
+                return frame.copy()
 
     resolved_fetcher = fetcher or CachedHistory()
+
+    def snapshot(symbol, refresh):
+        if refresh and isinstance(resolved_fetcher, CachedHistory):
+            return resolved_fetcher.fetch_daily_history(symbol, period=HISTORY_PERIOD, refresh=True)
+        return resolved_fetcher.fetch_daily_history(symbol, period=HISTORY_PERIOD)
+
     service = PredictionService(
         model=loaded_model,
         fetcher=resolved_fetcher,
@@ -208,18 +232,24 @@ def create_app(
             return JSONResponse(status_code=503, content={"items": [], "error": "Search unavailable"})
 
     @app.get("/api/chart")
-    def api_chart(symbol: str = Query(min_length=1, max_length=64)):
+    def api_chart(symbol: str = Query(min_length=1, max_length=64), refresh: bool = False):
         """Daily adjusted prices independent of model inference and headlines."""
         try:
             ticker = validate_equity_symbol(symbol)
-            prices = resolved_fetcher.fetch_daily_history(ticker, period=HISTORY_PERIOD)
+            prices = snapshot(ticker, refresh)
             bars, data_note = prepare_chart_history(prices, symbol=ticker,
                                                 max_staleness_days=service.max_staleness_days)
             chart = build_terminal_chart_payload(
                 symbol=ticker, latest_date=bars.latest_date, recent_series=bars.recent_series,
                 ohlc_bars=bars.ohlc_bars, ohlc_available=bars.ohlc_available,
                 skipped_ohlc_bars=bars.skipped_ohlc_bars, has_volume=bars.has_volume)
-            return {"symbol":ticker, "source":prices.attrs.get("source"), "company":prices.attrs.get("company",ticker), "expected_session":prices.attrs.get("latest"), "chart":chart, "latest_data_date":bars.latest_date,
+            if prices.attrs.get("source"):
+                chart["source"] = prices.attrs["source"]
+            if prices.attrs.get("final_exchange"):
+                data_note = (f"{prices.attrs['final_exchange']} final session OHLCV for {bars.latest_date}. "
+                             "Earlier adjusted prices from Yahoo Finance. " + (data_note or ""))
+            return {"symbol":ticker, "fetched_at":prices.attrs.get("fetched_at"),
+                    "source":prices.attrs.get("source"), "company":prices.attrs.get("company",ticker), "expected_session":prices.attrs.get("latest"), "chart":chart, "latest_data_date":bars.latest_date,
                     "completed_bars_used":bars.completed_bars_count,
                     "excluded_today_bars":bars.excluded_today_bars_count,
                     "is_training_symbol":ticker in TRAIN_SYMBOLS,
@@ -234,14 +264,14 @@ def create_app(
     news_pool = ThreadPoolExecutor(max_workers=4)
 
     @app.get("/api/news")
-    def headlines(symbol: str):
+    def headlines(symbol: str, refresh: bool = False):
         try:
-            return service.news_service.get_symbol_news(validate_equity_symbol(symbol)).to_api_dict()
+            return service.news_service.get_symbol_news(validate_equity_symbol(symbol), refresh=refresh).to_api_dict()
         except Exception:
             return None
 
     @app.get("/api/price-forecast")
-    def api_price_forecast(symbol: str = Query(min_length=1, max_length=64), include_news: bool = True):
+    def api_price_forecast(symbol: str = Query(min_length=1, max_length=64), include_news: bool = True, refresh: bool = False):
         """V3 is the primary UI forecast; the legacy direction API stays compatible."""
         try:
             ticker = validate_equity_symbol(symbol)
@@ -251,7 +281,12 @@ def create_app(
         future = news_pool.submit(headlines, ticker) if include_news else None
         payload = {"symbol": ticker, "forecast_status": "unavailable", "forecast": None, "forecast_error": None, "news": None}
         try:
-            history = resolved_fetcher.fetch_daily_history(ticker, period=HISTORY_PERIOD)
+            history = snapshot(ticker, refresh)
+            payload.update(source=history.attrs.get("source"), fetched_at=history.attrs.get("fetched_at"),
+                           expected_session=history.attrs.get("latest"))
+            if history.attrs.get("latest") and "Close" in history:
+                through = history.loc[:history.attrs["latest"], "Close"].dropna()
+                payload["latest_data_date"] = str(through.index[-1].date()) if len(through) else None
             payload["forecast"] = price_model.predict(
                 history, ticker, max_staleness_days=service.max_staleness_days)
             payload["forecast_status"] = "ok"

@@ -1,8 +1,20 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/static/stocklab.svg"><title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css?v=4.2.0"><link rel="stylesheet" href="/static/studio.css?v=4.2.0"><script src="/static/app.js?v=4.2.0" defer></script></head>
+<link rel="icon" href="/static/stocklab.svg"><title>StockLab · Model and audit</title><link rel="stylesheet" href="/static/styles.css?v=4.3.0"><link rel="stylesheet" href="/static/studio.css?v=4.3.0"><script src="/static/app.js?v=4.3.0" defer></script><link rel="stylesheet" href="/static/audit.css?v=4.3.0">
+<script src="/static/audit.js?v=4.3.0" defer></script></head>
 <body><div class="ambient" aria-hidden="true"></div><div class="ribbon">✦ STOCKLAB / RESEARCH NOTES</div><main class="method"><nav class="model-nav"><span class="wordmark"><img src="/static/stocklab.svg" width="38" height="38" alt="">StockLab</span><button id="motion" type="button">Pause</button><button id="theme-toggle" type="button"><span id="theme-toggle-label">Light</span></button></nav>
+<a id="back-chart" href="/">&larr; Dashboard</a>
 <h1>Research &amp; model audit</h1>
+<p>V3 Ridge vs previous close &middot; {{walk.n}} returns for NVDA and TCS.BO &middot; {{walk.first}} to {{walk.last}}</p>
+<div class="audit-metrics">
+{% for key,label in [('mae','Return MAE'),('rmse','Return RMSE'),('coverage','80% interval coverage')] %}
+<div class="panel"><small>{{label}}</small><strong>{{'%.4f%%'|format(walk.results['V3'][key])}}</strong>
+<span>Previous close {{'%.4f%%'|format(walk.results['Previous close'][key])}}</span></div>
+{% endfor %}
+</div>
+<p>V3 had lower RMSE and higher mean absolute error. This sample provides no reliable evidence of a trading edge.</p>
+<section class="panel" id="breakdown" hidden><h2>Forecast breakdown</h2><p id="explanation"></p><ul id="impacts"></ul></section>
+
     <section aria-labelledby="disclaimer-heading" class="panel">
       <div class="caution-strip-head">
         <span class="caution-icon" aria-hidden="true">!</span>
@@ -15,17 +27,16 @@
       </p></details>
     </section>
 <section class="panel"><h2>Market data and news</h2>
-<p>Charts show historical daily bars from Yahoo Finance or the configured US fallback. Adjusted prices account for corporate actions and can differ from quoted closes. The latest valid historical close can predate the latest completed session.</p>
+<p>Charts show historical daily bars from Yahoo Finance or the configured US fallback. When the latest Indian close is missing, StockLab checks the final NSE or BSE report for the same listing and date against the provider quote and previous adjusted close. If verification fails, the forecast remains unavailable. Adjusted prices account for corporate actions and can differ from quoted closes. The latest valid historical close can predate the latest completed session.</p>
 <p>StockLab filters company headlines for relevance, age and duplicate titles. A financial word list scores headline tone. Publisher coverage and ambiguous company names can skew this indicator. News does not change the V3 estimate.</p>
 </section>
-<section class="panel" id="breakdown" hidden><h2>Forecast breakdown</h2><p id="explanation"></p><ul id="impacts"></ul></section>
 <section class="panel"><h2>Walk-forward comparison</h2>
 <p>NVDA and TCS.BO &middot; {{walk.n}} next-session returns, {{walk.first}} to {{walk.last}} (signal dates). Four expanding folds, six months of trailing calibration. Both symbols excluded from challenger fitting. Frozen V3 may have seen these names in prior years.</p>
 <table class="walk"><tr><th>Model</th><th>MAE</th><th>RMSE</th><th>Direction</th><th>80% coverage</th><th>Mean width</th></tr>
 {% for name,r in walk.results.items() %}<tr><td>{{name}}</td>{% for key in ['mae','rmse','direction','coverage','width'] %}<td data-label="{{key|title}}">{{ '%.3f%%'|format(r[key]) if r[key]!=None else 'N/A' }}</td>{% endfor %}</tr>{% endfor %}</table>
 <p>Errors and full interval widths in percentage points of return. A flat forecast abstains on direction. V3 remains experimental. No challenger improved both errors. This small survivor sample cannot establish a trading edge.</p></section>
 <section class="panel"><h2>V3 · Next-session price research</h2>
-<p>The active dashboard estimates tomorrow's adjusted closing price using a frozen standardized Ridge regression. It predicts the next-session return, then multiplies the last adjusted close by one plus that return. It requires 253 valid completed daily bars. It is not a live quote or trade recommendation.</p>
+<p>The active dashboard estimates the next session's adjusted closing price using a frozen standardized Ridge regression. It predicts the next-session return, then multiplies the last adjusted close by one plus that return. It requires 253 valid completed daily bars. It is not a live quote or trade recommendation.</p>
 <p>18 input features include 5/20/50/200-session moving-average distances, 1/5/20/60/252-session returns, historical volatility, RSI, drawdown, volume and intraday range. News sentiment is displayed separately and is not a predictive input; historical timestamped headlines are required to validate a numerical effect.</p>
 <table><thead><tr><th>2025–26 test (11,444 rows)</th><th>V3 Ridge</th><th>Last-close baseline</th></tr></thead><tbody>
 <tr><td>Return RMSE</td><td>1.75473%</td><td>1.75546%</td></tr>
@@ -33,7 +44,7 @@
 <tr><td>Nominal 80% range coverage</td><td>80.37%</td><td>80.42%</td></tr></tbody></table>
 <p>Selected on 2023 validation, fitted before 2024, intervals calibrated on 2024. 24 equities (18 development and six held-out tickers). A 20-date-block bootstrap found no statistically reliable improvement; the candidate slightly worsened MAPE and unseen-ticker RMSE. The last-close baseline is displayed as a comparison. No proven trading edge.</p>
 <p>Survivorship bias and repeated historical research remain limitations. <a href="/api/price-model">Recorded V3 audit &amp; feature order ↗</a></p></section>
-<h2>Legacy direction model (archived research)</h2>
+<details class="legacy"><summary>Legacy direction model (archived research)</summary>
 <section class="panel"><h2>Reading the legacy direction signal</h2>
 <p>The probability estimates whether the next adjusted close will rise. The separate Buy / Hold / Sell indicator measures agreement among rules. It has no validated success probability and ignores fees, spread and slippage.</p>
 <p>Buy starts at +30 and Sell at −30. Values in between mean Hold. These thresholds and weights are design choices. Several inputs use the same prices, so agreement can overstate the evidence.</p>
@@ -125,4 +136,5 @@
             </div>
           </dl>
         </section>
-<a href="/">← Charts</a></main></body></html>
+</details>
+</main></body></html>

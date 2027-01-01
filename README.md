@@ -16,7 +16,11 @@ StockLab brings together historical market data, technical indicators, experimen
 
 ## Dashboard
 
-![StockLab desktop dashboard redesign](stock-app/terminal-1440.jpg)
+Search by company or ticker, then use the arrow keys and Enter to select a listing. Chart settings stay in the current browser tab when visiting the audit page. The forecast range shows the previous close and estimated close. The five newest company headlines appear first. Each panel has its own retry control.
+
+When the final Indian bar has a missing close, StockLab checks the matching NSE or BSE final report against the provider metadata. Unverified inputs block forecasting. See [market data safeguards and browser checks](stock-app/MODEL.md#exchange-verification).
+
+![StockLab desktop dashboard](stock-app/terminal-1440.jpg)
 
 [View mobile redesign preview](stock-app/terminal-390.jpg) · [Open the latest live dashboard](https://stocklab-qf07.onrender.com/)
 

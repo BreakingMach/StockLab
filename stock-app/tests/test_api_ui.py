@@ -155,8 +155,8 @@ def test_index_renders_disclaimers_accessibility_and_static_assets() -> None:
     assert "51.35%" in audit
     assert "49.8% vs 51.68%" in audit
     assert "XAGUSD" in audit
-    assert 'href="/static/styles.css?v=4.2.0"' in html
-    assert 'src="/static/app.js?v=4.2.0"' in html
+    assert 'href="/static/styles.css?v=4.3.0"' in html
+    assert 'src="/static/app.js?v=4.3.0"' in html
     assert "http://testserver/static/" not in html
 
     css = client.get("/static/styles.css")
@@ -212,7 +212,8 @@ def test_ssr_post_form_and_query_string_and_xss_escaping() -> None:
     assert "V3 · MSFT" in res_post.text
     assert "Not Trading Advice" not in res_post.text
     assert "Symbol News &amp; Headline Sentiment" in res_post.text
-    assert "Tentative Directional Relevance" in res_post.text
+    assert "Headline sentiment is separate" in res_post.text
+    assert "XGBoost" not in res_post.text
     assert "<svg" in res_post.text
 
     res_xag = client.get("/?symbol=XAGUSD")

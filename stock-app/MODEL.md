@@ -27,3 +27,21 @@ No point-in-time headline archive or labeled finance corpus was supplied. Neithe
 Yahoo is the default. TIINGO_TOKEN optionally enables a server-side fallback for eligible US symbols with confirmed USD metadata. It needs independent credentialed testing. Never put the token in JavaScript. /api/news is independent. /api/price-forecast defaults to including news for compatibility. The dashboard requests include_news=false. Daily snapshots expire at the next minute boundary.
 
 Regular sessions use pandas-market-calendars plus an Indian closure overlay for 2026 and 2027. Review [NSE dates](https://nsearchives.nseindia.com/content/circulars/CMTR78111.pdf) annually and verify unscheduled closures, BSE differences and special trading sessions separately. Invalid or missing latest prices block V3. Historical charts can still show the last valid bar. Sanity checks cannot independently certify all corporate actions or detect every historical gap.
+
+
+## Exchange verification
+
+If Yahoo returns a missing final close for an NSE or BSE listing, the service can use a single final-session OHLCV record from the official NSE or BSE equity bhavcopy. The listing, exchange, session, prior trading date, high, low, closing quote and prior adjusted close must agree. The service rejects ambiguous records, invalid prices or volume, splits and dividends on that session. It never patches older adjusted history. Exchange archives can be delayed or inaccessible from a hosting region. A failed verification leaves the forecast unavailable. The chart can show verified historical bars. A panel retry requests a fresh snapshot without clearing unrelated tickers or bypassing provider throttling.
+
+## Browser regression checks
+
+Run from stock-app with Chrome, Playwright for Python, httpx and pytest installed in addition to the application requirements.
+
+```sh
+python -m pytest -q
+python qa_failures.py
+python tools_terminal_check.py --screenshots
+python tools_terminal_check.py --url https://stocklab-qf07.onrender.com
+```
+
+The failure suite intercepts requests in Chrome. The terminal checks use provider data, require connectivity and verify both themes at 320, 375, 390, 768, 1024 and 1440 pixels. Screenshots are updated only with the screenshots flag.

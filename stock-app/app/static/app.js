@@ -93,6 +93,23 @@
     visibleBars: [],
   };
 
+
+  const viewKey = "stocklab:view";
+  state.line = false;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(viewKey) || "{}");
+    if (typeof saved.symbol === "string") state.symbol = saved.symbol;
+    if (["22","63","all"].includes(saved.range)) state.range = saved.range;
+    for (const prop of ["line","showMa5","showMa20","showVol"]) {
+      if (typeof saved[prop] === "boolean") state[prop] = saved[prop];
+    }
+  } catch { /* Storage can be unavailable in a private tab. */ }
+
+  function saveView() {
+    const {symbol,range,line,showMa5,showMa20,showVol} = state;
+    try { sessionStorage.setItem(viewKey, JSON.stringify({symbol,range,line,showMa5,showMa20,showVol})); } catch {}
+  }
+
   function escapeHtml(value) {
     return String(value)
       .replace(/&/g, "&amp;")
@@ -109,19 +126,6 @@
     });
   }
 
-  function setBusy(isBusy) {
-    if (isBusy) {
-      [chartContent, newsPanel, resultSection, statusBanner, document.getElementById("forecast")].forEach(el => el.classList.add("is-hidden"));
-      chartEmptyState.classList.remove("is-hidden");
-      loadingBanner.querySelector("span:last-child").textContent = "Loading " + input.value + " prices and headlines…";
-    }
-    if (isBusy) { document.getElementById("pulse").classList.add("is-hidden"); pricePanel?.classList.add("is-hidden"); }
-    if (isBusy) document.getElementById("decision").classList.add("is-hidden");
-    submitBtn.disabled = false;
-    submitBtn.setAttribute("aria-busy", isBusy ? "true" : "false");
-    loadingBanner.classList.toggle("is-hidden", !isBusy);
-  }
-
   function sanitizeLinkUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== "string") return null;
     const trimmed = rawUrl.trim();
@@ -132,24 +136,6 @@
   function formatSigned(num) {
     const val = Number(num) || 0;
     return (val > 0 ? "+" : "") + val.toFixed(2);
-  }
-
-  function showError(code, message, detail) {
-    input.setAttribute("aria-invalid", "true");
-    statusBanner.classList.remove("is-hidden");
-    statusBanner.innerHTML =
-      '<div class="status-badge">Error: ' +
-      escapeHtml(code || "request_error") +
-      "</div>" +
-      '<p class="status-message">' +
-      escapeHtml(message || "Unable to fetch or score this ticker.") +
-      "</p>" +
-      (detail ? '<p class="status-detail">' + escapeHtml(detail) + "</p>" : "");
-    document.getElementById("forecast").classList.add("is-hidden");
-    resultSection.classList.add("is-hidden");
-    newsPanel.classList.add("is-hidden");
-    chartContent.classList.add("is-hidden");
-    chartEmptyState.classList.remove("is-hidden");
   }
 
   function getVisibleBars(chart) {
@@ -218,7 +204,7 @@
         toggle.classList.toggle("is-active", !!state.line);
         toggle.setAttribute("aria-pressed", String(!!state.line));
       }
-      toggle.onclick = () => { state.line = !state.line; update(); renderInteractiveChart(); };
+      toggle.onclick = () => { state.line = !state.line; saveView(); update(); renderInteractiveChart(); };
       update();
       toolbar.prepend(toggle);
     }
@@ -231,7 +217,12 @@
       const high = Math.max(...bars.map(b => b.high ?? b.close));
       const change = 100 * (bars.at(-1).close / bars[0].close - 1);
       if (summary.length >= 3) {
-        summary[0].textContent = bars[0].date + " → " + bars.at(-1).date;
+        const dateNode = bar => {
+          const time = document.createElement("time");
+          time.textContent = bar.date;
+          return time;
+        };
+        summary[0].replaceChildren(dateNode(bars[0]), " "+String.fromCharCode(8594)+" ", dateNode(bars.at(-1)));
         summary[1].textContent = formatPrice(low) + " / " + formatPrice(high);
         summary[2].textContent = formatSigned(change) + "%";
         if (summary[3]) {
@@ -249,13 +240,13 @@
     }
 
     const width = Math.max(240, Math.round(viewport.clientWidth || 860));
-    const height = Math.min(580, Math.max(340, Math.round(width * .49)));
+    const height = Math.min(405, Math.max(292, Math.round(width * .445)));
     const padLeft = 12;
     const padRight = 76;
     const padTop = 16;
     const padBottom = 28;
     const hasVol = chart.mode === "candlestick" && chart.has_volume && state.showVol;
-    const volHeight = hasVol ? 68 : 0;
+    const volHeight = hasVol ? 54 : 0;
     const volGap = hasVol ? 14 : 0;
     const priceTop = padTop;
     const priceHeight = height - padTop - padBottom - volHeight - volGap;
@@ -435,7 +426,7 @@
 
     document.querySelectorAll(".tool-btn[data-range]").forEach(function (btn) {
       btn.onclick = function () {
-        state.range = btn.getAttribute("data-range") || "63";
+        state.range = btn.getAttribute("data-range") || "63"; saveView();
         state.activeIndex = -1;
         document.querySelectorAll(".tool-btn[data-range]").forEach(function (b) {
           const active = b === btn;
@@ -449,7 +440,7 @@
     const ma5Btn = document.getElementById("toggle-ma5");
     if (ma5Btn) {
       ma5Btn.onclick = function () {
-        state.showMa5 = !state.showMa5;
+        state.showMa5 = !state.showMa5; saveView();
         ma5Btn.classList.toggle("is-active", state.showMa5);
         ma5Btn.setAttribute("aria-pressed", state.showMa5 ? "true" : "false");
         renderInteractiveChart();
@@ -458,7 +449,7 @@
     const ma20Btn = document.getElementById("toggle-ma20");
     if (ma20Btn) {
       ma20Btn.onclick = function () {
-        state.showMa20 = !state.showMa20;
+        state.showMa20 = !state.showMa20; saveView();
         ma20Btn.classList.toggle("is-active", state.showMa20);
         ma20Btn.setAttribute("aria-pressed", state.showMa20 ? "true" : "false");
         renderInteractiveChart();
@@ -468,7 +459,7 @@
     if (volBtn) {
       volBtn.onclick = function () {
         if (volBtn.disabled) return;
-        state.showVol = !state.showVol;
+        state.showVol = !state.showVol; saveView();
         volBtn.classList.toggle("is-active", state.showVol);
         volBtn.setAttribute("aria-pressed", state.showVol ? "true" : "false");
         renderInteractiveChart();
@@ -515,7 +506,7 @@
       const status = data.expected_session && data.expected_session !== last.date ? "Delayed" : "Historical";
       document.getElementById("overview").innerHTML = "<div><strong>" + escapeHtml(data.symbol) +
         "</strong> " + escapeHtml(data.company === data.symbol ? "" : data.company || "") +
-        "<small>" + venue + " &middot; " + escapeHtml(data.source || "Daily") + " &middot; " + status + " adjusted close &middot; " + escapeHtml(last.date) +
+        "<small>" + venue + " &middot; " + escapeHtml(data.source || "Daily") + " &middot; " + status + " adjusted close &middot; " + '<time>' + escapeHtml(last.date) + '</time>' + (data.fetched_at ? " &middot; Checked " + escapeHtml(new Date(data.fetched_at).toISOString().slice(11,16)) + " UTC" : "") +
         "</small></div><div><strong>" + last.close.toFixed(2) + (indian?" INR":" USD") +
         "</strong><small class="+(daily>=0?"gain":"loss")+">"+formatSigned(daily)+"% daily</small></div>";
     }
@@ -630,7 +621,7 @@
   // V3 is the active model. The /api/predict endpoint remains legacy research only.
   function renderPriceForecast(payload) {
     if (!pricePanel) return;
-    const p = payload.forecast, news = payload.news;
+    const p = payload.forecast;
     const symbol = escapeHtml(payload.symbol || input.value);
     if (!p) {
       pricePanel.innerHTML = '<div class="price-lead"><small>V3 · ' + symbol +
@@ -653,281 +644,267 @@
         '<p>Forecast session &middot; ' + escapeHtml(p.forecast_session || 'Date unavailable') + '</p>' +
         '</div>' +
         '<div class="price-tiles">' +
-        tile("01 / Last-close reference", money(p.reference_next_close), "Simple no-change baseline") +
-        tile("02 / Nominal 80% model range", range(p.candidate_range)) +
-        tile("03 / 252-session return", pct(p.year_return_pct), "MA 20 " + money(p.moving_averages["20"]) + " · MA 200 " + money(p.moving_averages["200"])) +
+        tile("Last-close reference", money(p.reference_next_close), "Simple no-change baseline") +
+        tile("Nominal 80% model range", range(p.candidate_range)) +
+        tile("252-session return", pct(p.year_return_pct), "MA 20 " + money(p.moving_averages["20"]) + " · MA 200 " + money(p.moving_averages["200"])) +
         tile("52-week close position", p.position_52w == null ? "Unavailable" : (100*p.position_52w).toFixed(1)+"%", "Within the trailing 252 closes") +
         '</div>';
 
 
     }
     pricePanel.classList.remove("is-hidden");
-    if (news) try { renderNewsPanel(news); }
-    catch (error) { console.error("Headline rendering failed", error); }
+    document.dispatchEvent(new CustomEvent("stocklab:forecast",{detail:p}));
   }
 
   function renderNewsPanel(nw) {
-    if (!nw) {
-      newsPanel.classList.remove("is-hidden");
-      newsPanel.textContent = "Company headlines unavailable. No sentiment estimate.";
-      return;
+    const timestamp = item => Date.parse((item.published_at || "").replace(" ", "T").replace(" UTC","Z")) || 0;
+    const items = [...nw.items].sort((a,b) => timestamp(b) - timestamp(a));
+    const rows = items.map((item,i) => {
+      const url = sanitizeLinkUrl(item.url);
+      const title = escapeHtml(item.title);
+      const link = url ? '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' + title + '</a>' : title;
+      const label = escapeHtml(item.sentiment_label || "unrated");
+      return '<li class="news-item"' + (i>=5 ? ' hidden' : '') + '><div class="news-item-meta">' +
+        '<span class="news-pub">' + escapeHtml(item.publisher || "Unknown publisher") + '</span>' +
+        '<time class="news-time">' + escapeHtml(item.published_at || "Time unavailable") + '</time>' +
+        '<span class="sent-tag sent-' + label + '">' + label + '</span></div>' +
+        '<div class="news-item-title">' + link + '</div></li>';
+    });
+    newsPanel.innerHTML = '<div class="news-header"><h2 id="news-heading">Company news</h2>' +
+      '<span class="sent-tag">Tone · ' + escapeHtml(nw.overall_tone || "Unavailable") + '</span></div>' +
+      '<ul class="news-list" id="headlines">' + rows.join("") + '</ul>';
+    if (items.length > 5) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.id = "view-news";
+      more.setAttribute("aria-controls", "headlines");
+      const update = expanded => {
+        more.setAttribute("aria-expanded", String(expanded));
+        more.textContent = expanded ? "Show fewer" : "View all (" + items.length + ")";
+        newsPanel.querySelectorAll(".news-item:nth-child(n+6)").forEach(row => row.hidden = !expanded);
+      };
+      update(false);
+      more.onclick = () => update(more.getAttribute("aria-expanded") !== "true");
+      newsPanel.append(more);
     }
-
-    const statusBadgeClass =
-      nw.status === "ok"
-        ? "badge-info"
-        : nw.status === "stale" || nw.status === "rate_limited"
-          ? "badge-warn"
-          : "badge-neutral";
-
-    const items = nw.items || [];
-    let bodyHtml = "";
-    if (items.length > 0) {
-      const [posW, neuW, negW] = [nw.positive_count, nw.neutral_count, nw.negative_count]
-        .map(count => (100 * count / items.length).toFixed(1));
-      const listHtml = items
-        .map(function (item) {
-          const safeUrl = sanitizeLinkUrl(item.url);
-          const sentLbl = escapeHtml(item.sentiment_label);
-          const relLbl = item.relevance === "direct" ? "Direct mention" : "Feed-associated";
-          const pubTime = item.published_at
-            ? '<time class="news-time mono tabular">' + escapeHtml(item.published_at) + "</time>"
-            : "";
-          const linkTitle = safeUrl
-            ? '<a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.title) + "</a>"
-            : "<span>" + escapeHtml(item.title) + "</span>";
-          const posTerms = (item.positive_terms || []).length
-            ? "+[" + escapeHtml(item.positive_terms.join(", ")) + "] "
-            : "";
-          const negTerms = (item.negative_terms || []).length
-            ? "-[" + escapeHtml(item.negative_terms.join(", ")) + "] "
-            : "";
-          const negatedTerms = (item.negated_terms || []).length
-            ? "(negated: " + escapeHtml(item.negated_terms.join(", ")) + ")"
-            : "";
-          const termsHtml =
-            posTerms || negTerms
-              ? '<p class="news-terms mono">Matched lexicon terms: ' + posTerms + negTerms + negatedTerms + "</p>"
-              : "";
-
-          return (
-            '<li class="news-item"><div class="news-item-meta">' +
-            '<span class="sent-tag sent-' + sentLbl + '">' + sentLbl + " (" + escapeHtml(formatSigned(item.sentiment_score)) + ")</span>" +
-            '<span class="badge badge-neutral">' + relLbl + "</span>" +
-            '<span class="news-pub">' + escapeHtml(item.publisher || "Unknown publisher") + "</span>" +
-            pubTime +
-            '</div><div class="news-item-title">' + linkTitle + "</div>" + termsHtml + "</li>"
-          );
-        })
-        .join("");
-
-      bodyHtml =
-        '<div class="sentiment-summary-box">' +
-        '<div class="sentiment-summary-top"><div><span class="sent-k">Aggregate Tone</span><strong class="sent-tone">' +
-        escapeHtml(nw.overall_tone) + "</strong></div>" +
-        '<div class="sent-counts mono tabular">' +
-        '<span class="sent-tag sent-positive">Pos ' + escapeHtml(nw.positive_count) + "</span>" +
-        '<span class="sent-tag sent-neutral">Neu ' + escapeHtml(nw.neutral_count) + "</span>" +
-        '<span class="sent-tag sent-negative">Neg ' + escapeHtml(nw.negative_count) + "</span>" +
-        '<span class="sent-mean">Mean ' + escapeHtml(formatSigned(nw.mean_sentiment_score)) + "</span></div></div>" +
-        '<div class="sentiment-meter" role="img" aria-label="Positive ' + escapeHtml(nw.positive_count) + ", neutral " + escapeHtml(nw.neutral_count) + ", negative " + escapeHtml(nw.negative_count) + ' headlines">' +
-        '<div class="meter-pos" style="width:' + posW + '%"></div>' +
-        '<div class="meter-neu" style="width:' + neuW + '%"></div>' +
-        '<div class="meter-neg" style="width:' + negW + '%"></div></div>' +
-        '<p class="tentative-relevance-note"><strong>Tentative Directional Relevance:</strong> ' + escapeHtml(nw.tentative_relevance_note) + " V3 news context is not a numerical forecasting input." + "</p>" +
-
-        '<p class="sentiment-method-note"><strong>Attribution:</strong> ' + escapeHtml(nw.citation_text || "") +
-        ' </p></div>' +
-        '<ul class="news-list">' + listHtml + "</ul>";
-    } else {
-      bodyHtml =
-        "";
-
+    if (nw.source_name) {
+      const source = document.createElement("small");
+      source.textContent = "Source · " + nw.source_name;
+      newsPanel.append(source);
     }
-
-    newsPanel.innerHTML =
-      '<div class="news-header"><div class="news-title-group"><h2 id="news-heading">Symbol News &amp; Headline Sentiment</h2>' +
-      '<span class="badge ' + statusBadgeClass + '">Status: ' + escapeHtml(nw.status) + "</span></div>" +
-      '<span class="news-source-meta">Source: ' + escapeHtml(nw.source_name) + "</span></div>" +
-      '<p class="news-status-note">' + escapeHtml(nw.status_note) + "</p>" +
-      bodyHtml;
-    newsPanel.classList.remove("is-hidden");
   }
 
   const exchange = document.querySelector("#exchange");
   const matches = document.querySelector("#matches");
   const note = document.querySelector("#search-note");
-  let timer, search, request;
+  const overview = document.querySelector("#overview");
+  let timer, search, active = -1;
+  input.setAttribute("role","combobox");
+  input.setAttribute("aria-controls","matches");
+  input.setAttribute("aria-autocomplete","list");
+  matches.setAttribute("aria-label","Matching equities");
+
   function resetSearch() {
     clearTimeout(timer);
-    if (search) search.abort();
+    search?.abort();
+    search = null;
+    note.classList.remove("sr-only");
+    active = -1;
+    input.setAttribute("aria-expanded","false");
+    input.removeAttribute("aria-activedescendant");
+    matches.hidden = true;
     matches.replaceChildren();
     note.textContent = "";
   }
-  input.addEventListener("input", () => {
+
+  function searchCompanies() {
     resetSearch();
+    input.removeAttribute("aria-invalid");
     const query = input.value.trim();
     if (query.length < 2) return;
-    if (query.length > 20) return;
     timer = setTimeout(async () => {
-      search = new AbortController();
+      const current = search = new AbortController();
+      const limit = setTimeout(() => current.abort(), 9000);
+      note.textContent = "Searching…";
       try {
-        const response = await fetch("/api/symbols?q=" + encodeURIComponent(query), {signal:search.signal});
+        const response = await fetch("/api/symbols?q=" + encodeURIComponent(query), {signal:current.signal});
         if (!response.ok) throw Error();
         const data = await response.json();
-        if (query !== input.value.trim()) return;
+        if (search !== current || current.signal.aborted) return;
         for (const item of data.items) {
           const market = item.symbol.match(/\.(NS|BO)$/)?.[0] || "US";
-          if (!exchange.value || exchange.value === market) {
-            matches.append(new Option(item.name + " · " + item.exchange, item.symbol));
-          }
+          if (exchange.value && exchange.value !== market) continue;
+          const option = document.createElement("div");
+          option.id = "equity-" + matches.childElementCount;
+          option.setAttribute("role","option");
+          option.setAttribute("aria-selected","false");
+          option.innerHTML = "<b>" + escapeHtml(item.symbol) + "</b><span>" + escapeHtml(item.name) +
+            "</span><small>" + escapeHtml(item.exchange) + "</small>";
+          option.onmousedown = e => e.preventDefault();
+          option.onclick = () => submitSymbol(item.symbol);
+          matches.append(option);
         }
-      } catch (e) {
-        if (e.name !== "AbortError") note.textContent = "Search unavailable. Enter a ticker directly.";
+        const count = matches.childElementCount;
+        matches.hidden = !count;
+        input.setAttribute("aria-expanded", String(Boolean(count)));
+        note.textContent = count ? count+" results. Use arrow keys and Enter." : "No matches. Try another exchange or enter a ticker.";
+        note.classList.toggle("sr-only", Boolean(count));
+      } catch {
+        if (search === current) note.textContent = "Search unavailable. Enter the ticker directly.";
+      } finally {
+        clearTimeout(limit);
       }
-    }, 350);
+    }, 260);
+  }
+  input.addEventListener("input", searchCompanies);
+  exchange.addEventListener("change", () => { input.focus(); searchCompanies(); });
+  input.addEventListener("keydown", event => {
+    if (event.key === "Escape" || event.key === "Tab") return resetSearch();
+    const count = matches.childElementCount;
+    if (!count || event.isComposing) return;
+    if (event.key === "Enter" && active >= 0) {
+      event.preventDefault();
+      return matches.children[active].click();
+    }
+    if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    active = event.key === "ArrowDown" ? (active+1)%count : (active<=0 ? count-1 : active-1);
+    Array.from(matches.children).forEach((row,i) => row.setAttribute("aria-selected",String(active===i)));
+    const option = matches.children[active];
+    input.setAttribute("aria-activedescendant",option.id);
+    option.scrollIntoView({block:"nearest"});
   });
-  exchange.onchange = () => input.dispatchEvent(new Event("input"));
+  document.addEventListener("pointerdown", e => { if (!form.contains(e.target)) resetSearch(); });
+  resetSearch();
+
   new ResizeObserver(() => {
     if (chartContent.clientWidth) renderInteractiveChart();
   }).observe(chartContent);
 
-  async function submitSymbol(rawSymbol, automatic = false) {
-    resetSearch();
-    if (request) request.abort();
-    const current = request = new AbortController();
-    const cleaned = (rawSymbol || "").trim().toUpperCase();
-    if (!cleaned) return;
-    input.value = cleaned;
+  const endpoints = {chart:"chart", forecast:"price-forecast", news:"news"};
+  const panels = {chart:chartEmptyState, forecast:pricePanel, news:newsPanel};
+  const requests = new Map();
+  const errors = {
+    symbol_not_found:"Ticker not found. Check the spelling and exchange.",
+    invalid_symbol:"Check the ticker and exchange, then search again.",
+    unsupported_instrument:"Select a US, NSE or BSE equity.",
+    stale_data:"The latest completed session has not arrived. Try again after the provider updates.",
+    insufficient_data:"The provider returned incomplete prices. A forecast requires 253 valid sessions."
+  };
 
-    document.querySelectorAll(".watch button").forEach(button =>
-      button.setAttribute("aria-pressed", "false"));
-    if (!automatic && window.history && window.history.replaceState) {
-      const nextUrl = cleaned ? "/?symbol=" + encodeURIComponent(cleaned) : "/";
-      window.history.replaceState(null, "", nextUrl);
+  function retry(panel, key, message) {
+    const row = document.createElement("div");
+    row.className = "retry-row";
+    row.setAttribute("role","status");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.retry = key;
+    button.textContent = "Retry " + key;
+    button.onclick = () => loadPanel(key, true);
+    row.append(message, button);
+    panel.append(row);
+  }
+
+  async function loadPanel(key, refresh = false) {
+    requests.get(key)?.abort();
+    const controller = new AbortController();
+    requests.set(key,controller);
+    const limit = setTimeout(() => controller.abort(), 24000);
+    const panel = panels[key];
+    const symbol = state.symbol;
+    const keepChart = key==="chart" && state.payload?.symbol===symbol;
+    const target = keepChart ? overview : panel;
+    target.querySelector(".retry-row")?.remove();
+    if (!keepChart) {
+      panel.classList.remove("is-hidden");
+      panel.textContent = "Loading " + key + "…";
     }
-
-    const preview = automatic && !chartContent.classList.contains("is-hidden") && chartContent.querySelector("svg");
-    if (preview) loadingBanner.classList.remove("is-hidden");
-    else setBusy(true);
-    document.getElementById("research-link").href = "/model?symbol="+encodeURIComponent(cleaned);
-    const forecastRequest = fetch("/api/price-forecast?symbol=" + encodeURIComponent(cleaned)+"&include_news=false", {
-      signal: current.signal, headers: {Accept:"application/json"}
-    }).catch(()=>null);
-    document.getElementById("overview").textContent = "Checking " + cleaned + " history...";
-    fetch("/api/news?symbol="+encodeURIComponent(cleaned),{signal:current.signal})
-      .then(r=>r.json()).then(n=>{if(current===request) renderNewsPanel(n);})
-      .catch(()=>{if(current===request) renderNewsPanel(null);});
-    let chartReady = Boolean(preview);
+    target.setAttribute("aria-busy","true");
     try {
-      try {
-        const prices = await fetch("/api/chart?symbol=" + encodeURIComponent(cleaned), {
-          signal: current.signal, headers: {Accept:"application/json"}
-        });
-        const snapshot = await prices.json();
-        if (current !== request) return;
-        if (prices.ok && snapshot.chart?.bars?.length) {
-          renderChart(snapshot);
-          renderPulse(snapshot);
-          chartReady = true;
-        } else if (!preview) {
-          showError(snapshot.error?.code || "chart_error", snapshot.error?.message || "No chart data for this ticker.");
-        }
-      } catch (error) {
-        if (current !== request) return;
-        if (!preview) showError("chart_unavailable", "Could not load historical prices; checking V3 forecast separately.");
+      const params = new URLSearchParams({symbol});
+      if (key==="forecast") params.set("include_news","false");
+      if (refresh) params.set("refresh","true");
+      const response = await fetch("/api/"+endpoints[key]+"?"+params,{signal:controller.signal});
+      const data = await response.json();
+      if (requests.get(key)!==controller) return;
+      if (!response.ok || !data || (data.symbol && data.symbol!==symbol)) throw data?.error;
+      if (key==="chart") {
+        if (!data.chart?.bars?.length) throw data.error;
+        renderChart(data);
+        renderPulse(data);
+        if (data.expected_session && data.expected_session!==data.latest_data_date)
+          retry(overview,key,"Waiting for the " + data.expected_session + " close.");
+      } else if (key==="forecast") {
+        if (!data.forecast) throw data.forecast_error;
+        renderPriceForecast(data);
+      } else {
+        if (!data.items?.length) throw data;
+        renderNewsPanel(data);
       }
-      loadingBanner.querySelector("span:last-child").textContent = "Loading V3 forecast and news…";
-      const response = await forecastRequest;
-      if (!response) throw Error("Forecast service unavailable");
-      const payload = await response.json();
-      if (current !== request) return;
-      if (!response.ok) throw Error(payload.error?.message || "V3 analysis unavailable");
-      renderPriceForecast(payload);
-      if (chartReady) {
-        statusBanner.classList.add("is-hidden");
-        input.removeAttribute("aria-invalid");
-      }
-      document.querySelectorAll(".watch button").forEach(button =>
-        button.setAttribute("aria-pressed", String(button.dataset.symbol === cleaned)));
-      if (input.value === cleaned) resetSearch();
     } catch (error) {
-      if (current !== request) return;
-      console.error("StockLab request", error);
-      renderPriceForecast({symbol:cleaned, forecast_error:{message: error.message || "V3 forecast unavailable. Try again shortly."}});
+      if (requests.get(key)!==controller) return;
+      const reason = (key==="forecast" && ["stale_data","insufficient_data"].includes(error?.code) && error.message) || errors[error?.code];
+      if (key==="chart" && !keepChart) overview.textContent = symbol + " · Price unavailable";
+      if (!keepChart) {
+        panel.textContent = {chart:"Chart unavailable",forecast:"Forecast unavailable",news:"Company news"}[key];
+      }
+      const fallback = key==="news" ? "No recent headlines available." :
+        keepChart ? "Could not refresh. Showing the previous snapshot." :
+        "Market data is temporarily unavailable. Check the ticker or retry.";
+      retry(target,key,reason || fallback);
     } finally {
-      if (current === request) {
-        setBusy(false);
-        if (!chartReady) document.getElementById("overview").textContent = cleaned+" history unavailable";
+      clearTimeout(limit);
+      if (requests.get(key)===controller) {
+        requests.delete(key);
+        target.removeAttribute("aria-busy");
       }
     }
   }
 
-  // Hydrate interactive controls if the server rendered an initial result (e.g. GET /?symbol=AAPL).
-  const initialScript = document.getElementById("initial-chart-payload");
-  if (initialScript) {
-    try {
-      const initialPayload = JSON.parse(initialScript.textContent || "");
-      if (initialPayload && initialPayload.chart) {
-        state.payload = initialPayload;
-        renderPulse(initialPayload);
-        document.querySelectorAll(".watch button").forEach(btn => btn.setAttribute("aria-pressed",String(btn.dataset.symbol === initialPayload.symbol)));
-        bindChartControls();
-        renderInteractiveChart();
-      }
-    } catch (_err) {
-      // Server-rendered SVG fallback remains intact.
+  function submitSymbol(rawSymbol, preview=null) {
+    const cleaned = rawSymbol.trim().toUpperCase();
+    if (!cleaned) return input.focus();
+    resetSearch();
+    input.value = state.symbol = cleaned;
+    saveView();
+    state.payload = null;
+    input.removeAttribute("aria-invalid");
+    [statusBanner,loadingBanner,chartContent,document.querySelector("#pulse"),
+      resultSection,document.querySelector("#forecast"),document.querySelector("#decision")]
+      .forEach(el=>el?.classList.add("is-hidden"));
+    overview.removeAttribute("aria-busy");
+    overview.textContent = "Checking " + cleaned + " history…";
+    document.querySelectorAll(".watch button").forEach(btn =>
+      btn.setAttribute("aria-pressed",String(btn.dataset.symbol===cleaned)));
+    const query = "?symbol=" + encodeURIComponent(cleaned);
+    document.getElementById("research-link").href = "/model"+query;
+    history.replaceState(null,"","/"+query);
+    if (preview?.symbol===cleaned && preview.chart) {
+      try { renderChart(preview); renderPulse(preview); } catch { state.payload=null; }
     }
+    for (const key of Object.keys(endpoints)) loadPanel(key);
   }
 
-  form.addEventListener("submit", function (event) {
+  form.addEventListener("submit", event => {
     event.preventDefault();
     let symbol = input.value.trim().toUpperCase();
+    resetSearch();
     if (!symbol) return input.focus();
     const suffix = symbol.match(/\.(NS|BO)$/)?.[0];
     if (exchange.value && suffix && suffix !== exchange.value) {
-      note.textContent = "The ticker suffix conflicts with the exchange. Select Auto or correct the ticker.";
+      note.textContent = "Select Auto or correct the ticker suffix.";
       return;
     }
     if (exchange.value && exchange.value !== "US" && !symbol.includes(".")) symbol += exchange.value;
     submitSymbol(symbol);
   });
 
-  document.querySelectorAll(".chip[data-symbol]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const sym = btn.getAttribute("data-symbol") || "";
-      exchange.value = "";
-      submitSymbol(sym);
-    });
-  });
-  if (!initialScript && statusBanner.classList.contains("is-hidden")) {
-    input.addEventListener("focus", () => input.select(), {once:true});
-    submitSymbol(input.value || "AAPL", true);
-  }
-})();
-
-
-(async function loadAudit() {
-  const section = document.getElementById("breakdown");
-  const symbol = new URLSearchParams(location.search).get("symbol");
-  if (!section || !symbol) return;
-  section.hidden = false;
-  const note = document.getElementById("explanation");
-  note.textContent = "Loading the latest estimate for " + symbol;
-  try {
-    const response = await fetch("/api/price-forecast?include_news=false&symbol="+encodeURIComponent(symbol));
-    const {forecast:p} = await response.json();
-    if (!p) throw Error();
-    note.textContent = p.symbol + " as of " + p.latest_data_date +
-      ". Largest contributions in basis points of estimated return. Intercept " +
-      p.intercept_bps.toFixed(2) + " bps. Baseline 80% range " +
-      p.reference_range.map(x=>x.toFixed(2)).join(" to ") + " " + p.currency + ".";
-    for (const item of p.contributions_bps.slice(0,5)) {
-      const li = document.createElement("li");
-      li.textContent = item.feature + " " + item.bps.toFixed(2) + " bps";
-      document.getElementById("impacts").append(li);
-    }
-  } catch {
-    note.textContent = "No current estimate for " + symbol;
-  }
+  document.querySelectorAll(".chip[data-symbol]").forEach(btn => btn.addEventListener("click", () => {
+    exchange.value = "";
+    submitSymbol(btn.dataset.symbol);
+  }));
+  let preview;
+  try { preview = JSON.parse(document.getElementById("initial-chart-payload")?.textContent || "null"); } catch {}
+  input.addEventListener("focus", () => input.select(), {once:true});
+  submitSymbol(new URLSearchParams(location.search).get("symbol") || input.value || state.symbol || "AAPL", preview);
 })();

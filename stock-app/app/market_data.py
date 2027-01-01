@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Protocol
 
 import pandas as pd
@@ -130,7 +131,7 @@ class YFinanceHistoryFetcher:
                 return self._tiingo(symbol, key)
             except DataProviderError:
                 pass
-        frame.attrs["source"] = "Yahoo Finance"
+        frame.attrs.setdefault("source", "Yahoo Finance")
         return frame
 
     @staticmethod
@@ -203,4 +204,85 @@ class YFinanceHistoryFetcher:
             )
 
         from .sessions import tag
-        return tag(prices, symbol, metadata or {})
+        frame = tag(prices, symbol, metadata or {})
+        if symbol.endswith((".NS", ".BO")):
+            _complete_indian_close(frame, symbol, metadata)
+        return frame
+
+
+
+
+@lru_cache(maxsize=4)
+def _final_bhavcopy(venue, day):
+    """Official UDiFF final equity report. Cache successes only, scoped to venue/date."""
+    import io
+    import zipfile
+    import requests
+
+    stamp = day.replace("-", "")
+    url = (f"https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{stamp}_F_0000.csv.zip"
+           if venue == "NSE" else
+           f"https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{stamp}_F_0000.CSV")
+    limit = 6_000_000
+    with requests.get(url, timeout=(2, 5), stream=True, allow_redirects=False,
+                      headers={"User-Agent":"StockLab/1.0 equity research"}) as response:
+        response.raise_for_status()
+        raw = response.raw.read(limit+1, decode_content=True)
+    if len(raw) > limit:
+        raise ValueError("Unexpected exchange file size")
+    if venue == "NSE":
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            item, = archive.infolist()
+            if item.file_size > limit:
+                raise ValueError("Unexpected exchange archive size")
+            raw = archive.read(item)
+    frame = pd.read_csv(io.BytesIO(raw), dtype=str, keep_default_na=False)
+    stocks = frame[(frame.Src == venue) & (frame.TradDt == day) &
+                   (frame.BizDt == day) & (frame.Sgmt == "CM") &
+                   (frame.FinInstrmTp == "STK") & (frame.SsnId == "F1")]
+    if venue == "NSE":
+        stocks = stocks[stocks.SctySrs == "EQ"]
+    if stocks.empty:
+        raise ValueError("No matching exchange session")
+    return stocks
+
+
+def _complete_indian_close(frame, symbol, meta):
+    """Only the terminal daily bar has adjustment factor one. Never backfill history."""
+    import numpy as np
+    if len(frame) < 2 or frame.index.has_duplicates or not frame.index.is_monotonic_increasing:
+        return
+    day = frame.attrs["latest"]
+    if str(frame.index[-1].date()) != day or not pd.isna(frame.Close.iloc[-1]):
+        return
+    venue = "NSE" if symbol.endswith(".NS") else "BSE"
+    try:
+        from .sessions import schedule
+        quote = pd.Timestamp(meta["regularMarketTime"]).tz_convert("Asia/Kolkata")
+        calendar = schedule(venue, quote.date())
+        prior = calendar.index[calendar.index < pd.Timestamp(day)][-1]
+        if frame.index[-2].date() != prior.date():
+            return
+        if (meta["symbol"] != symbol or meta["currency"] != "INR"
+                or meta["exchangeName"] != ("NSI" if venue == "NSE" else "BSE")
+                or str(quote.date()) != day or quote.hour*60 + quote.minute < 930
+                or frame["Dividends"].iloc[-1] != 0 or frame["Stock Splits"].iloc[-1] != 0):
+            return
+        report = _final_bhavcopy(venue, day)
+        matches = report[report.TckrSymb == symbol[:-3]]
+        if len(matches) != 1:
+            return
+        row = matches.iloc[0]
+        o, h, l, c, v = values = np.array(
+            [row.OpnPric, row.HghPric, row.LwPric, row.ClsPric, row.TtlTradgVol], dtype=float)
+        expected = [meta["regularMarketDayHigh"], meta["regularMarketDayLow"],
+                    meta["regularMarketPrice"], frame.Close.iloc[-2]]
+        if (not np.isfinite(values).all() or min(values) <= 0 or not v.is_integer()
+                or not l <= min(o,c) <= max(o,c) <= h
+                or not np.allclose([h,l,c,float(row.PrvsClsgPric)], expected, atol=.005, rtol=1e-7)):
+            return
+    except Exception:
+        # Missing, delayed or malformed exchange files cannot suppress valid history.
+        return
+    frame.loc[frame.index[-1], ["Open","High","Low","Close","Volume"]] = values
+    frame.attrs.update(source=f"Yahoo Finance + {venue} final", final_exchange=venue)

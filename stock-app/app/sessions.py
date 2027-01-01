@@ -36,8 +36,9 @@ def tag(prices, symbol, meta):
     prices.index = prices.index.normalize()
     if india:
         prices = prices.loc[~prices.index.strftime("%Y%m%d").isin(CLOSED)].copy()
-    latest, following = sessions(symbol, pd.Timestamp.now(tz="UTC"))
-    prices.attrs.update(latest=str(latest), following=str(following),
+    now = pd.Timestamp.now(tz="UTC")
+    latest, following = sessions(symbol, now)
+    prices.attrs.update(fetched_at=now.isoformat(), latest=str(latest), following=str(following),
                         company=meta.get("longName") or meta.get("shortName") or symbol)
     return prices
 
@@ -49,8 +50,15 @@ def validate_window(d):
     if not set(cols).issubset(w):
         raise InsufficientDataError("Missing OHLCV fields.")
     a = w[cols].apply(pd.to_numeric,errors="coerce")
-    if (not np.isfinite(a.values).all() or (a<=0).any().any()
-        or (a.High<a[["Open","Close"]].max(axis=1)).any()
+    invalid = ~np.isfinite(a.values).all(axis=1) | (a<=0).any(axis=1)
+    if invalid.any():
+        date = a.index[invalid][-1].date()
+        valid = a.Close.where((a.Close > 0) & np.isfinite(a.Close)).dropna()
+        last = str(valid.index[-1].date()) if len(valid) else "unavailable"
+        raise InsufficientDataError(
+            f"Daily prices or volume incomplete for {date}. Last valid close: {last}. "
+            "Retry when the provider publishes a complete bar.")
+    if ((a.High<a[["Open","Close"]].max(axis=1)).any()
         or (a.Low>a[["Open","Close"]].min(axis=1)).any()
         or ("Stock Splits" in w and not (w["Stock Splits"].between(0,1000)).all())
         or a.Close.pct_change(fill_method=None).abs().gt(.70).any()):
